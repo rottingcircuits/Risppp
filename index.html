@@ -58,7 +58,7 @@ body{font:400 1.9vh/1.3 Menlo,"SF Mono","Courier New",monospace}
   <div class="box" style="flex:1.4"><label>NOW</label><div id="ev"></div></div>
  </div>
  <div id="grid"></div>
- <div id="foot"><button id="bf">FORE</button><button id="bb">BACK</button><button id="bs" class="on">AUTO SWELL</button><button id="bd" class="on">AUTO DRIFT</button><button id="br1">ROOT -</button><button id="br2">ROOT +</button><button id="bv">VOICES</button><button id="lall">LEARN ALL</button><button id="rmap">CLEAR MAP</button><span id="wiz"></span><span class="s" id="ms">MIDI: -</span></div>
+ <div id="foot"><button id="bf">FORE</button><button id="bb">BACK</button><button id="bs" class="on">AUTO SWELL</button><button id="bd" class="on">AUTO DRIFT</button><button id="br1">ROOT -</button><button id="br2">ROOT +</button><button id="lall">LEARN ALL</button><button id="rmap">CLEAR MAP</button><span id="wiz"></span><span class="s" id="ms">MIDI: -</span></div>
 </div>
 <script>
 const $=i=>document.getElementById(i),R=Math.random,pick=a=>a[R()*a.length|0],cl=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
@@ -70,7 +70,7 @@ const C=[
  {id:"tang",n:"BURIED/CLEAR",m:"filter and static",d:.35},{id:"den",n:"PLAYERS",m:"orchestra size",d:.45},{id:"bri",n:"BRIGHTNESS",m:"bow and register",d:.45},
  {id:"mot",n:"MOTION",m:"speed of change",d:.35},{id:"cha",n:"STATIC",m:"crackle, dropouts",d:.35},{id:"rvm",n:"REVERB",m:"amount",d:.6},{id:"rvt",n:"TAIL",m:"room size",d:.55},
  {id:"dlm",n:"DELAY",m:"amount",d:.25},{id:"dlt",n:"TIME",m:"delay, bends",d:.45},{id:"dlf",n:"REPEATS",m:"delay feedback",d:.45},{id:"smr",n:"SMEAR",m:"macro",d:.35},
- {id:"flt",n:"FILTER",m:"low-pass",d:.85},{id:"low",n:"LOW",m:"bass and sub",d:.5},{id:"drv",n:"GRIT",m:"soft drive",d:.12},{id:"vol",n:"LEVEL",m:"output",d:.7}];
+ {id:"flt",n:"FILTER",m:"low-pass",d:.85},{id:"low",n:"LOW",m:"bass shelf",d:.5},{id:"drv",n:"GRIT",m:"soft drive",d:.12},{id:"vol",n:"LEVEL",m:"output",d:.7}];
 const V={};let saved={};try{saved=JSON.parse(localStorage.getItem("eng_v")||"{}")}catch(e){}
 C.forEach(c=>V[c.id]=typeof saved[c.id]==="number"?saved[c.id]:c.d);
 let saveT=0;const persist=()=>{clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem("eng_v",JSON.stringify(V))}catch(e){}},400)};
@@ -100,14 +100,12 @@ function build(){const q=(t,p)=>{const n=ac["create"+t]();if(p)Object.assign(n,p
  [N.str,N.wnd,N.brs,N.plk].forEach(g=>g.connect(N.orch));N.orch.connect(N.duck);N.duck.connect(N.bury);N.bury.connect(N.pres);
  // hiss, un-buried
  const hs=q("BufferSource");hs.buffer=NB;hs.loop=true;hs.start();const hh=q("BiquadFilter",{type:"highpass"});hh.frequency.value=3500;N.hissG=q("Gain");hs.connect(hh);hh.connect(N.hissG);N.hissG.connect(N.stat);N.stat.connect(N.pres);
- // low drone (cellos / basses)
- N.so=q("Oscillator",{type:"sine"});N.so2=q("Oscillator",{type:"triangle"});N.sg=q("Gain");N.so.frequency.value=N.so2.frequency.value=rootHz();N.so2.detune.value=4;N.so.connect(N.sg);N.so2.connect(N.sg);N.sg.connect(N.orch);N.so.start();N.so2.start();
- N.fng=q("Gain");N.fng.gain.value=0;N.fng.connect(N.orch);
+
  fx(q);ctl()}
 function fx(q){N.inp=N.pres;
  N.sh=q("BiquadFilter",{type:"lowshelf"});N.sh.frequency.value=180;N.lp=q("BiquadFilter",{type:"lowpass"});N.lp.Q.value=.6;
  N.lfo=q("Oscillator");N.lg=q("Gain");N.lfo.frequency.value=.05;N.lfo.connect(N.lg);N.lg.connect(N.lp.detune);N.lfo.start();
- N.inp.connect(N.sh);N.sh.connect(N.lp);
+ N.hp=q("BiquadFilter",{type:"highpass"});N.hp.frequency.value=100;N.hp.Q.value=.6;N.inp.connect(N.hp);N.hp.connect(N.sh);N.sh.connect(N.lp);
  N.cl=q("Gain");N.ws=q("WaveShaper");const cv=new Float32Array(2048);for(let i=0;i<2048;i++){const x=i/1023.5-1;cv[i]=Math.tanh(x*4)/Math.tanh(4)}N.ws.curve=cv;N.gr=q("Gain");N.mix=q("Gain");
  N.lp.connect(N.cl);N.lp.connect(N.ws);N.ws.connect(N.gr);N.cl.connect(N.mix);N.gr.connect(N.mix);
  N.dL=ac.createDelay(4);N.dR=ac.createDelay(4);N.dL.delayTime.value=N.dR.delayTime.value=.3;N.fL=q("Gain");N.fR=q("Gain");N.lpL=q("BiquadFilter",{type:"lowpass"});N.lpR=q("BiquadFilter",{type:"lowpass"});N.lpL.frequency.value=N.lpR.frequency.value=2600;
@@ -132,20 +130,20 @@ function ctl(){if(!ac||!N.inp)return;const t=ac.currentTime,s=V.smr,T=(p,v,tc=.0
  T(N.pres.gain,.3+.7*eff.pres,forceP?3:6);
  const o=cl(eff.tang*.6+eff.pres*.25+V.bri*.15);T(N.bury.frequency,200*Math.pow(20,o)*(1-.25*V.dark),3);
  T(N.wnd.gain,.35+.6*V.den);T(N.brs.gain,.2+.7*V.dark);T(N.str.gain,1);T(N.plk.gain,.8);
- T(N.sg.gain,.03+.25*V.low*(.4+.6*V.dark));N.so.frequency.setTargetAtTime(rootHz(),t,4);N.so2.frequency.setTargetAtTime(rootHz(),t,4);
+ 
  T(N.hissG.gain,(.008+.07*V.cha)*(1.3-.7*eff.tang),.5);T(N.stat.gain,1);
  // output section (as in the controller)
  T(N.sh.gain,(V.low-.5)*24);T(N.lp.frequency,Math.max(120,150*Math.pow(80,V.flt)*(1-.5*s)));T(N.lg.gain,s*250);
  T(N.cl.gain,1-V.drv*.8);T(N.gr.gain,V.drv*.8);
  const dt=.08+V.dlt*V.dlt*1.6;T(N.dL.delayTime,dt,.25);T(N.dR.delayTime,dt*1.37,.25);const fb=Math.min(.92,.12+V.dlf*.7+.2*s);T(N.fL.gain,fb);T(N.fR.gain,fb);T(N.dw.gain,V.dlm*1.1+s*.25);
- T(N.rs.gain,V.rvm*1.3+s*.5);T(N.sS.gain,Math.cos(V.rvt*Math.PI/2));T(N.sL.gain,Math.sin(V.rvt*Math.PI/2));T(N.rout.gain,1);T(N.out.gain,V.vol*V.vol*.9);faPush()}
+ T(N.rs.gain,V.rvm*1.3+s*.5);T(N.sS.gain,Math.cos(V.rvt*Math.PI/2));T(N.sL.gain,Math.sin(V.rvt*Math.PI/2));T(N.rout.gain,1);T(N.out.gain,V.vol*V.vol*.9)}
 function status(){$("mt").style.width=(eff.tang*100)+"%";$("mtx").textContent="clear "+Math.round(eff.tang*100)+"%";$("mdr").textContent=(eff.drift>=0?"+":"")+Math.round(eff.drift*100)+" drift";
  $("mp").style.width=(eff.pres*100)+"%";$("mpx").textContent="presence "+Math.round(eff.pres*100)+"%";$("mpm").textContent=forceP?forceP.toUpperCase():auto.swell?"auto swell":"held"}
 
 // ---------- players ----------
 let cur={ch:0,pz:0,hm:0,cr:0,bu:0,dr:0},voices=[];
 const exp=x=>-Math.log(1-R())/x;
-function voice(t,f,dur,att,kind,glide){if(useFa&&faVoice(kind==="wnd"?(f>350?"flu":"clr"):kind,f,dur,glide||0,Math.max(0,t-ac.currentTime)))return;const q=n=>ac["create"+n](),g=q("Gain"),lp=q("BiquadFilter"),tg=q("Gain"),dk=V.dark,end=t+dur+att;lp.type="lowpass";lp.Q.value=.6;
+function voice(t,f,dur,att,kind,glide){const q=n=>ac["create"+n](),g=q("Gain"),lp=q("BiquadFilter"),tg=q("Gain"),dk=V.dark,end=t+dur+att;lp.type="lowpass";lp.Q.value=.6;
  let types,dest,pk,fo;
  if(kind==="str"){types=["sawtooth","sawtooth"];dest=N.str;pk=.07;lp.frequency.value=Math.min(9000,f*(2+7*V.bri))}
  else if(kind==="wnd"){types=["triangle","square"];dest=N.wnd;pk=.08;lp.frequency.value=Math.min(7000,f*(1.5+4*V.bri))}
@@ -157,15 +155,15 @@ function voice(t,f,dur,att,kind,glide){if(useFa&&faVoice(kind==="wnd"?(f>350?"fl
  tg.gain.value=1;if(kind==="str"&&R()<dk*.6){const dp=.2+.3*dk,tl=q("Oscillator"),tgg=q("Gain");tg.gain.value=1-dp/2;tl.frequency.value=5+R()*5;tgg.gain.value=dp/2;tl.connect(tgg);tgg.connect(tg.gain);tl.start(t);tl.stop(end+.5)}
  lp.connect(tg);tg.connect(g);g.connect(dest);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(pk*(.6+.4*R()),t+att);g.gain.setValueAtTime(pk*(.6+.4*R()),t+dur);g.gain.linearRampToValueAtTime(0,end)}
 function chordEvent(t){const dk=V.dark;voices=voices.filter(e=>e>t);if(voices.length>16)return;
- const n=2+Math.floor(R()*(1+V.den*3)),oct=pick(V.bri>.6?[1,2,2,3]:V.bri>.3?[1,1,2,2]:[0,1,1,2]),ofs=pick(dk>.5?[0,1,6,3,8,11,-2]:[0,0,5,7,9,2,-3]),base=rootHz()*Math.pow(2,(oct*12+12+ofs)/12),dur=10+R()*20,att=3+R()*5*(1.3-V.mot),kinds=["str","str","str","wnd","wnd","brs"];
+ const n=2+Math.floor(R()*(1+V.den*3)),oct=pick(V.bri>.6?[1,2,2,3]:V.bri>.3?[1,1,2,2]:[1,1,2,2]),ofs=pick(dk>.5?[0,1,6,3,8,11,-2]:[0,0,5,7,9,2,-3]),base=rootHz()*Math.pow(2,(oct*12+12+ofs)/12),dur=10+R()*20,att=3+R()*5*(1.3-V.mot),kinds=["str","str","str","wnd","wnd","brs"];
  for(let k=0;k<n;k++){let st=0;if(k>0)st=R()<dk?pick([1,1,2,6,11,13,.5,1.5,-1,-2,10]):pick([7,12,4,9,16,14,19,-5,-12]);
   const f=base*Math.pow(2,st/12)*(1+(R()-.5)*.03*dk),gl=R()<dk*.55?pick([-1,1])*(.5+R()*2.5):0,d=dur*(.7+R()*.6);voice(t+R()*att*.6,f,d,att,pick(kinds),gl);voices.push(t+d+att*1.6)}
  ev((dk>.55?"cluster ":"chord ")+NOTE(root+ofs)+" ×"+n+" · "+Math.round(dur)+"s")}
-function pluck(t,f){if(useFa&&faPluck("plk",f,Math.max(0,t-ac.currentTime)))return;const q=n=>ac["create"+n](),o=q("Oscillator"),g=q("Gain"),lp=q("BiquadFilter"),c=q("BufferSource"),cg=q("Gain"),d=.3+R()*1.3;
+function pluck(t,f){const q=n=>ac["create"+n](),o=q("Oscillator"),g=q("Gain"),lp=q("BiquadFilter"),c=q("BufferSource"),cg=q("Gain"),d=.3+R()*1.3;
  o.type="triangle";o.frequency.value=f;lp.type="lowpass";lp.frequency.value=900+3500*V.bri;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.14,t+.004);g.gain.exponentialRampToValueAtTime(.0002,t+d);
  o.connect(g);g.connect(lp);o.start(t);o.stop(t+d+.1);c.buffer=NB;cg.gain.setValueAtTime(.05,t);cg.gain.exponentialRampToValueAtTime(.0002,t+.03);c.connect(cg);cg.connect(lp);c.start(t,R()*3,.04);lp.connect(N.plk)}
 function plkPitch(){const dk=V.dark,st=R()<dk?pick([0,1,2,6,11,13,.5,-1]):pick([0,7,12,4,9,16,14]);return rootHz()*Math.pow(2,(pick([1,2,2,3])*12+12+st)/12)}
-function harm(t,f){if(useFa&&faPluck("hrm",f,Math.max(0,t-ac.currentTime)))return;const q=n=>ac["create"+n](),o=q("Oscillator"),o2=q("Oscillator"),g=q("Gain"),d=5+R()*5;o.type=o2.type="sine";o.frequency.value=f;o2.frequency.value=f*2.003;
+function harm(t,f){const q=n=>ac["create"+n](),o=q("Oscillator"),o2=q("Oscillator"),g=q("Gain"),d=5+R()*5;o.type=o2.type="sine";o.frequency.value=f;o2.frequency.value=f*2.003;
  const g2=q("Gain");g2.gain.value=.3;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.05,t+.8);g.gain.exponentialRampToValueAtTime(.0002,t+d);o.connect(g);o2.connect(g2);g2.connect(g);g.connect(N.str);o.start(t);o2.start(t);o.stop(t+d+.1);o2.stop(t+d+.1)}
 function click(t){const q=n=>ac["create"+n](),c=q("BufferSource"),hp=q("BiquadFilter"),g=q("Gain");c.buffer=NB;hp.type="highpass";hp.frequency.value=1500+R()*5500;g.gain.value=(.01+.12*R()*R())*(.3+V.cha);c.connect(hp);hp.connect(g);g.connect(N.stat);c.start(t,R()*3,.004+R()*.016)}
 function burst(t){const q=n=>ac["create"+n](),c=q("BufferSource"),bp=q("BiquadFilter"),g=q("Gain"),d=.1+R()*.5;c.buffer=NB;bp.type="bandpass";bp.frequency.value=800+R()*5200;bp.Q.value=.8+R()*2.5;
@@ -184,49 +182,6 @@ function theme(n){if(!TH[n])n="lime";const r=document.documentElement.style;r.se
  document.querySelectorAll("#th button").forEach(b=>b.classList.toggle("on",b.dataset.t===n));try{localStorage.setItem("eng_theme",n)}catch(e){}}
 document.querySelectorAll("#th button").forEach(b=>b.onclick=()=>theme(b.dataset.t));
 {let t="lime";try{t=localStorage.getItem("eng_theme")||"lime"}catch(e){}theme(t)}
-
-// ---------- Faust voices (physical models from the Faust libraries, compiled in the page); built-in synth voices cover anything that fails ----------
-// Each instrument family is compiled separately, so one failure only drops that family back to the built-in voice.
-const FAUSTBASE="https://cdn.jsdelivr.net/npm/@grame/faustwasm@0.16.5/";
-const FN={str:5,clr:2,flu:2,brs:2,plk:4,hrm:3};
-const FHEAD='import("stdfaust.lib");\ndark=hslider("dark",.35,0,1,.001):si.smoo;\nbri=hslider("bri",.45,0,1,.001):si.smoo;\n';
-const FMOD={
- str:'V(i,f0,g,pan)=pm.violinModel(pm.f2l(f),.4+.4*dark,lvl*(.35+.35*bri),.3+.4*bri)*lvl:fi.dcblocker:sp.panner(pan)\nwith{f=f0:si.smooth(ba.tau2pole(.35))*(1+os.osc(4.6+i*.41)*(.002+.01*dark));lvl=g:si.smooth(ba.tau2pole(2.2));};',
- clr:'V(i,f0,g,pan)=pm.clarinetModel(pm.f2l(f),lvl*(.55+.2*bri),.35+.4*dark,.5)*lvl:fi.dcblocker:sp.panner(pan)\nwith{f=f0:si.smooth(ba.tau2pole(.3))*(1+os.osc(4.2+i*.37)*(.002+.008*dark));lvl=g:si.smooth(ba.tau2pole(1.8));};',
- flu:'V(i,f0,g,pan)=pm.fluteModel(pm.f2l(f),.5,lvl*(.5+.3*bri))*lvl:fi.dcblocker:sp.panner(pan)\nwith{f=f0:si.smooth(ba.tau2pole(.3))*(1+os.osc(4.8+i*.33)*(.002+.008*dark));lvl=g:si.smooth(ba.tau2pole(1.8));};',
- brs:'V(i,f0,g,pan)=pm.brassModel(pm.f2l(f),.5+.2*dark,.5,lvl*.6)*lvl:fi.dcblocker:sp.panner(pan)\nwith{f=f0:si.smooth(ba.tau2pole(.4));lvl=g:si.smooth(ba.tau2pole(2.5));};',
- plk:'V(i,f0,g,pan)=pm.nylonGuitar(pm.f2l(f0),.3+.5*bri,.8,g>.5):fi.dcblocker:sp.panner(pan);',
- hrm:'V(i,f0,g,pan)=((os.osc(f0)+.3*os.osc(f0*2.003))*en.ar(.8,5,g>.5)*.06):sp.panner(pan);'};
-function faustSrc(k){const n=FN[k],vs=[];for(let i=0;i<n;i++)vs.push('V('+i+',hslider("v'+i+'_freq",220,30,3000,.01),hslider("v'+i+'_gate",0,0,1,.001),hslider("v'+i+'_pan",.5,0,1,.01))');
- return FHEAD+FMOD[k]+'\nprocess=('+vs.join(',')+'):>si.bus(2):par(j,2,(*(.6):ma.tanh));'}
-let FA={p:{}},useFa=true,faState="idle";
-const faOn=k=>useFa&&FA.p[k];
-function faUI(){const b=$("bv");if(!b)return;const n=Object.keys(FA.p).length;b.textContent=faState==="loading"?"VOICES: LOADING...":faState==="failed"?"FAUST FAILED (tap: retry)":n&&useFa?"VOICES: FAUST "+n+"/6":"VOICES: SYNTH";b.classList.toggle("on",!!(n&&useFa))}
-function faSet(k,name,v){const P=FA.p[k];if(!P)return;const path=P.map[name];if(path)try{P.node.setParamValue(path,v)}catch(e){}}
-function faPush(){if(N.fng)N.fng.gain.setTargetAtTime(Object.keys(FA.p).length&&useFa?.8:0,ac.currentTime,.4);for(const k in FA.p){faSet(k,"dark",V.dark);faSet(k,"bri",V.bri)}}
-function faSlot(k,hold){const P=FA.p[k];if(!P)return -1;const t=performance.now();const i=P.busy.findIndex(e=>e<t);if(i<0)return -1;P.busy[i]=t+hold*1000;return i}
-function faVoice(k,f,dur,gl,wait){const P=FA.p[k];if(!P)return false;const i=faSlot(k,wait+dur+7);if(i<0)return true;
- const pan=.1+.8*R(),lvl=.5+.4*R();let iv=0;
- setTimeout(()=>{faSet(k,"v"+i+"_freq",f);faSet(k,"v"+i+"_pan",pan);faSet(k,"v"+i+"_gate",lvl);
-  if(gl){const t0=performance.now();iv=setInterval(()=>{const fr=Math.min(1,(performance.now()-t0)/(dur*1000));faSet(k,"v"+i+"_freq",f*Math.pow(2,gl*fr/12));if(fr>=1)clearInterval(iv)},250)}},wait*1000);
- setTimeout(()=>{clearInterval(iv);faSet(k,"v"+i+"_gate",0)},(wait+dur)*1000);return true}
-function faPluck(k,f,wait){const P=FA.p[k];if(!P)return false;const i=faSlot(k,wait+(k==="hrm"?7:4));if(i<0)return true;const pan=.1+.8*R();
- setTimeout(()=>{faSet(k,"v"+i+"_freq",f);faSet(k,"v"+i+"_pan",pan);faSet(k,"v"+i+"_gate",1);setTimeout(()=>faSet(k,"v"+i+"_gate",0),k==="hrm"?1000:80)},wait*1000);return true}
-async function faInit(){if(faState==="loading")return;faState="loading";faUI();const bad=[];FA.p={};
- try{let mod;try{mod=await import(FAUSTBASE+"dist/esm/index.js")}catch(e){mod=await import(FAUSTBASE+"+esm")}
-  const fm=await mod.instantiateFaustModuleFromFile(FAUSTBASE+"libfaust-wasm/libfaust-wasm.js"),lib=new mod.LibFaust(fm),compiler=new mod.FaustCompiler(lib);
-  for(const k of Object.keys(FN)){try{const nm="rispp_"+k,g=new mod.FaustMonoDspGenerator(),r=await g.compile(compiler,nm,faustSrc(k),"-I libraries/");
-    if(!r){let m="";try{m=compiler.getErrorMessage()}catch(e){}throw new Error(m||"compile failed")}
-    const node=await g.createNode(ac);if(!node)throw new Error("no node");node.connect(N.fng);
-    let ps=[];try{ps=node.getParams()}catch(e){}const map={};const names=["dark","bri"];for(let i=0;i<FN[k];i++)names.push("v"+i+"_freq","v"+i+"_gate","v"+i+"_pan");
-    names.forEach(n=>{map[n]=ps.find(p=>p.endsWith("/"+n))||"/"+nm+"/"+n});
-    FA.p[k]={node,map,busy:new Array(FN[k]).fill(0)}}catch(e){bad.push(k+": "+String(e&&e.message||e).slice(0,60));try{console.error(k,e)}catch(_){}}}
-  faState="ready";faPush();ev("Faust voices: "+Object.keys(FA.p).join(" ")+(bad.length?" · failed "+bad.length:""));
-  if(bad.length)$("wiz").textContent="faust: "+bad[0];
-  if(!Object.keys(FA.p).length)faState="failed"}
- catch(e){faState="failed";$("wiz").textContent=String(e&&e.message||e).slice(0,110);try{console.error(e)}catch(_){}}
- faUI()}
-$("bv").onclick=()=>{if(faState==="failed"){faInit();return}if(faState==="ready"){useFa=!useFa;faUI();faPush();ev(useFa?"voices: Faust":"voices: synth")}};
 
 // ---------- MIDI: learn any knob; mapping is remembered ----------
 let MAP={};try{MAP=JSON.parse(localStorage.getItem("eng_map")||"{}")}catch(e){}
@@ -255,7 +210,7 @@ function btn(){$("bf").classList.toggle("on",forceP==="fore");$("bb").classList.
 $("go").onclick=()=>{ac=new AudioContext();ac.resume();ac.onstatechange=()=>{if(ac.state!=="running")ac.resume()};
  an=ac.createAnalyser();an.fftSize=256;build();const md=ac.createMediaStreamDestination(),fbk=()=>{try{an.connect(ac.destination)}catch(e){}};an.connect(md);
  try{const o=document.createElement("audio");o.setAttribute("playsinline","");o.srcObject=md.stream;document.body.appendChild(o);N.el=o;const pr=o.play();if(pr)pr.catch(fbk)}catch(e){fbk()}
- $("gate").style.display="none";$("app").style.display="flex";run=true;buildUI();showMap();status2();btn();faInit();
+ $("gate").style.display="none";$("app").style.display="flex";run=true;buildUI();showMap();status2();btn();
  if(navigator.wakeLock)navigator.wakeLock.request("screen").catch(()=>{});
  {const n=ac.currentTime;cur={ch:n,pz:n+3,hm:n+8,cr:n,bu:n+2,dr:n+5};}plan(ac.currentTime+6);
  setInterval(()=>{plan(ac.currentTime+5)},700);{let lw=performance.now()/1000;setInterval(()=>{const n=performance.now()/1000;walk(n,n-lw);lw=n;ctl();status()},250)};
