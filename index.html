@@ -58,7 +58,7 @@ body{font:400 1.9vh/1.3 Menlo,"SF Mono","Courier New",monospace}
   <div class="box" style="flex:1.4"><label>NOW</label><div id="ev"></div></div>
  </div>
  <div id="grid"></div>
- <div id="foot"><button id="bf">FORE</button><button id="bb">BACK</button><button id="bs" class="on">AUTO SWELL</button><button id="bd" class="on">AUTO DRIFT</button><button id="br1">ROOT -</button><button id="br2">ROOT +</button><button id="lall">LEARN ALL</button><button id="rmap">CLEAR MAP</button><span id="wiz"></span><span class="s" id="ms">MIDI: -</span></div>
+ <div id="foot"><button id="bf">FORE</button><button id="bb">BACK</button><button id="bs" class="on">AUTO SWELL</button><button id="bd" class="on">AUTO DRIFT</button><button id="br1">ROOT -</button><button id="br2">ROOT +</button><button id="bv">MEMORY</button><button id="lall">LEARN ALL</button><button id="rmap">CLEAR MAP</button><span id="wiz"></span><span class="s" id="ms">MIDI: -</span></div>
 </div>
 <script>
 const $=i=>document.getElementById(i),R=Math.random,pick=a=>a[R()*a.length|0],cl=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
@@ -69,7 +69,7 @@ const C=[
  {id:"dark",n:"BLISS/DISCORD",m:"gentle to sinister",d:.35,f:v=>v<.03?"BLISS":v>.97?"DISCORD":Math.round(v*100)+"% DARK"},
  {id:"tang",n:"BURIED/CLEAR",m:"filter and static",d:.35},{id:"den",n:"PLAYERS",m:"orchestra size",d:.45},{id:"bri",n:"BRIGHTNESS",m:"bow and register",d:.45},
  {id:"mot",n:"MOTION",m:"speed of change",d:.35},{id:"cha",n:"STATIC",m:"crackle, dropouts",d:.35},{id:"rvm",n:"REVERB",m:"amount",d:.6},{id:"rvt",n:"TAIL",m:"room size",d:.55},
- {id:"dlm",n:"DELAY",m:"amount",d:.25},{id:"dlt",n:"TIME",m:"delay, bends",d:.45},{id:"dlf",n:"REPEATS",m:"delay feedback",d:.45},{id:"smr",n:"SMEAR",m:"macro",d:.35},
+ {id:"dlm",n:"DELAY",m:"amount",d:.25},{id:"dlt",n:"TIME",m:"delay, bends",d:.45},{id:"dlf",n:"REPEATS",m:"delay feedback",d:.45},{id:"smr",n:"SMEAR",m:"smear + memory",d:.35},
  {id:"flt",n:"FILTER",m:"low-pass",d:.85},{id:"low",n:"LOW",m:"bass shelf",d:.5},{id:"drv",n:"GRIT",m:"soft drive",d:.12},{id:"vol",n:"LEVEL",m:"output",d:.7}];
 const V={};let saved={};try{saved=JSON.parse(localStorage.getItem("eng_v")||"{}")}catch(e){}
 C.forEach(c=>V[c.id]=typeof saved[c.id]==="number"?saved[c.id]:c.d);
@@ -101,7 +101,7 @@ function build(){const q=(t,p)=>{const n=ac["create"+t]();if(p)Object.assign(n,p
  // hiss, un-buried
  const hs=q("BufferSource");hs.buffer=NB;hs.loop=true;hs.start();const hh=q("BiquadFilter",{type:"highpass"});hh.frequency.value=3500;N.hissG=q("Gain");hs.connect(hh);hh.connect(N.hissG);N.hissG.connect(N.stat);N.stat.connect(N.pres);
 
- fx(q);ctl()}
+ N.tap=q("Gain");N.lsg=q("Gain");N.lsg.gain.value=0;fx(q);N.pres.connect(N.tap);N.lsg.connect(N.hp);ctl()}
 function fx(q){N.inp=N.pres;
  N.sh=q("BiquadFilter",{type:"lowshelf"});N.sh.frequency.value=180;N.lp=q("BiquadFilter",{type:"lowpass"});N.lp.Q.value=.6;
  N.lfo=q("Oscillator");N.lg=q("Gain");N.lfo.frequency.value=.05;N.lfo.connect(N.lg);N.lg.connect(N.lp.detune);N.lfo.start();
@@ -136,7 +136,7 @@ function ctl(){if(!ac||!N.inp)return;const t=ac.currentTime,s=V.smr,T=(p,v,tc=.0
  T(N.sh.gain,(V.low-.5)*24);T(N.lp.frequency,Math.max(120,150*Math.pow(80,V.flt)*(1-.5*s)));T(N.lg.gain,s*250);
  T(N.cl.gain,1-V.drv*.8);T(N.gr.gain,V.drv*.8);
  const dt=.08+V.dlt*V.dlt*1.6;T(N.dL.delayTime,dt,.25);T(N.dR.delayTime,dt*1.37,.25);const fb=Math.min(.92,.12+V.dlf*.7+.2*s);T(N.fL.gain,fb);T(N.fR.gain,fb);T(N.dw.gain,V.dlm*1.1+s*.25);
- T(N.rs.gain,V.rvm*1.3+s*.5);T(N.sS.gain,Math.cos(V.rvt*Math.PI/2));T(N.sL.gain,Math.sin(V.rvt*Math.PI/2));T(N.rout.gain,1);T(N.out.gain,V.vol*V.vol*.9)}
+ T(N.rs.gain,V.rvm*1.3+s*.5);T(N.sS.gain,Math.cos(V.rvt*Math.PI/2));T(N.sL.gain,Math.sin(V.rvt*Math.PI/2));T(N.rout.gain,1);T(N.out.gain,V.vol*V.vol*.9);lsPush()}
 function status(){$("mt").style.width=(eff.tang*100)+"%";$("mtx").textContent="clear "+Math.round(eff.tang*100)+"%";$("mdr").textContent=(eff.drift>=0?"+":"")+Math.round(eff.drift*100)+" drift";
  $("mp").style.width=(eff.pres*100)+"%";$("mpx").textContent="presence "+Math.round(eff.pres*100)+"%";$("mpm").textContent=forceP?forceP.toUpperCase():auto.swell?"auto swell":"held"}
 
@@ -176,6 +176,101 @@ function plan(upto){const now=ac.currentTime||0,at=x=>Math.max(x,now);
  while(cur.bu<upto){cur.bu+=exp(.01+.12*V.cha);burst(at(cur.bu))}
  while(cur.dr<upto){cur.dr+=exp(.004+.05*V.cha);if(V.cha>.25){const t=at(cur.dr);N.duck.gain.setTargetAtTime(.12,t,.01);N.duck.gain.setTargetAtTime(1,t+.08+R()*.4,.05);ev("dropout")}}}
 
+// ---------- MEMORY: WebChucK LiSa re-sampling. The page's own sound is recorded into two ring buffers and replayed as grains. SMEAR sets the amount. ----------
+const LSCODE=String.raw`// RISPPP memory: two LiSa buffers keep recording the page's own sound, then replay it as grains.
+// Light: octaves, fifths, forward.  Dark: reversed, tritone, semitone, slowed.  STATIC adds stutters and freezes.
+global float dark; global float den; global float bri; global float mot; global float cha; global float mem;
+0.35 => dark; 0.45 => den; 0.45 => bri; 0.35 => mot; 0.35 => cha; 0.35 => mem;
+[1.0,2.0,0.5,1.5,1.0,0.75,1.3333,1.0] @=> float R_LIGHT[];
+[1.0,0.5,-1.0,0.7071,1.0595,0.25,-0.5,1.4142,-0.7937,1.0] @=> float R_DARK[];
+
+fun float pick(float a[]) { return a[Math.random2(0, a.size()-1)]; }
+
+LiSa a => Pan2 pa => dac;
+LiSa b => Pan2 pb => dac;
+adc => a;
+adc => b;
+-0.7 => pa.pan;
+0.7 => pb.pan;
+
+fun void setup(LiSa l, float secs) {
+    l.duration(secs::second);
+    l.maxVoices(24);
+    l.recRamp(20::ms);
+    l.clear();
+    l.record(1);
+    l.loopRec(1);
+}
+
+fun void grain(LiSa l, dur pos, dur glen, float rate, float g) {
+    l.getVoice() => int v;
+    if (v < 0) return;
+    l.rate(v, rate);
+    l.voiceGain(v, g);
+    l.playPos(v, pos);
+    glen * 0.4 => dur ru;
+    glen * 0.4 => dur rd;
+    l.rampUp(v, ru);
+    glen - ru - rd => now;
+    l.rampDown(v, rd);
+    rd => now;
+}
+
+fun void player(LiSa l, float len) {
+    0.0 => float frozenUntil;
+    0.0 => float frozenLag;
+    while (true) {
+        Math.random2f(0.5, 1.5) * (0.5 - 0.42 * den) => float w;
+        w::second => now;
+        mem => float m;
+        if (m < 0.02) continue;
+        now / second => float t;
+        if (t > frozenUntil && Math.randomf() < cha * 0.04) {
+            t + Math.random2f(3.0, 7.0) => frozenUntil;
+            Math.random2f(0.3, 1.0) * len => frozenLag;
+        }
+        0.06 + (1.0 - bri) * 0.5 + Math.randomf() * 0.25 => float gs;
+        float r;
+        if (Math.randomf() < dark) { pick(R_DARK) => r; } else { pick(R_LIGHT) => r; }
+        float lag;
+        if (t < frozenUntil) { frozenLag + Math.random2f(-0.03, 0.03) => lag; }
+        else { Math.random2f(0.1, 1.0) * len => lag; }
+        (l.recPos() / second) - lag => float p;
+        if (p < 0.0) { p + len => p; }
+        m * 0.5 => float g;
+        if (Math.randomf() < cha * 0.35) {
+            2 + Math.random2(0, 5) => int n;
+            0.05 + Math.randomf() * 0.1 => float sl;
+            for (0 => int i; i < n; i++) {
+                spork ~ grain(l, p::second, sl::second, r, g);
+                (sl * 0.8)::second => now;
+            }
+        } else {
+            spork ~ grain(l, p::second, gs::second, r, g);
+        }
+    }
+}
+
+setup(a, 14.0);
+setup(b, 23.0);
+spork ~ player(a, 14.0);
+spork ~ player(b, 23.0);
+while (true) { 1::second => now; }
+`;
+let LS=null,lsState="idle",lsOn=true;
+function lsUI(){const b=$("bv");if(!b)return;b.textContent=lsState==="loading"?"MEMORY: LOADING...":lsState==="failed"?"MEMORY FAILED (tap: retry)":lsState==="ready"?(lsOn?"MEMORY: ON":"MEMORY: OFF"):"MEMORY";b.classList.toggle("on",lsState==="ready"&&lsOn)}
+function lsPush(){if(lsState==="ready"&&LS){try{["dark","den","bri","mot","cha"].forEach(k=>LS.setFloat(k,V[k]));LS.setFloat("mem",V.smr)}catch(e){}}
+ if(N.lsg)N.lsg.gain.setTargetAtTime(lsState==="ready"&&lsOn?.9:0,ac.currentTime,.4)}
+async function lsInit(){if(lsState==="loading"||lsState==="ready")return;lsState="loading";lsUI();const msg=[];
+ try{const mod=await import("https://cdn.jsdelivr.net/npm/webchuck/+esm");LS=await mod.Chuck.init([],ac);
+  try{LS.chuckPrint=m=>{msg.push(String(m));$("wiz").textContent="chuck: "+String(m).slice(0,70)}}catch(e){}
+  LS.connect(N.lsg);try{N.tap.connect(LS)}catch(e){throw new Error("ChucK node has no audio input")}
+  const id=await LS.runCode(LSCODE);if(!id)throw new Error("ChucK code did not compile: "+msg.slice(-2).join(" | "));
+  await new Promise(r=>setTimeout(r,300));lsState="ready";lsPush();ev("memory on")}
+ catch(e){lsState="failed";LS=null;$("wiz").textContent=String(e&&e.message||e).slice(0,110);try{console.error(e)}catch(_){}}
+ lsUI()}
+$("bv").onclick=()=>{if(lsState==="failed"){lsInit();return}if(lsState==="ready"){lsOn=!lsOn;lsUI();lsPush();ev(lsOn?"memory on":"memory off")}};
+
 // ---------- colour theme (logo stays oatmeal) ----------
 const TH={lime:["#3dff6c","61,255,108"],plum:["#b86bff","184,107,255"],banana:["#ffe135","255,225,53"],cherry:["#ff3b50","255,59,80"]};
 function theme(n){if(!TH[n])n="lime";const r=document.documentElement.style;r.setProperty("--gr",TH[n][0]);r.setProperty("--glow","rgba("+TH[n][1]+",.35)");
@@ -210,7 +305,7 @@ function btn(){$("bf").classList.toggle("on",forceP==="fore");$("bb").classList.
 $("go").onclick=()=>{ac=new AudioContext();ac.resume();ac.onstatechange=()=>{if(ac.state!=="running")ac.resume()};
  an=ac.createAnalyser();an.fftSize=256;build();const md=ac.createMediaStreamDestination(),fbk=()=>{try{an.connect(ac.destination)}catch(e){}};an.connect(md);
  try{const o=document.createElement("audio");o.setAttribute("playsinline","");o.srcObject=md.stream;document.body.appendChild(o);N.el=o;const pr=o.play();if(pr)pr.catch(fbk)}catch(e){fbk()}
- $("gate").style.display="none";$("app").style.display="flex";run=true;buildUI();showMap();status2();btn();
+ $("gate").style.display="none";$("app").style.display="flex";run=true;buildUI();showMap();status2();btn();lsInit();
  if(navigator.wakeLock)navigator.wakeLock.request("screen").catch(()=>{});
  {const n=ac.currentTime;cur={ch:n,pz:n+3,hm:n+8,cr:n,bu:n+2,dr:n+5};}plan(ac.currentTime+6);
  setInterval(()=>{plan(ac.currentTime+5)},700);{let lw=performance.now()/1000;setInterval(()=>{const n=performance.now()/1000;walk(n,n-lw);lw=n;ctl();status()},250)};
