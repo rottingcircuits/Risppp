@@ -70,7 +70,7 @@ const C=[
  {id:"tang",n:"BURIED/CLEAR",m:"filter and static",d:.35},{id:"den",n:"PLAYERS",m:"orchestra size",d:.45},{id:"bri",n:"BRIGHTNESS",m:"bow and register",d:.45},
  {id:"mot",n:"MOTION",m:"speed of change",d:.35},{id:"cha",n:"STATIC",m:"crackle, dropouts",d:.35},{id:"rvm",n:"REVERB",m:"amount",d:.6},{id:"rvt",n:"TAIL",m:"room size",d:.55},
  {id:"dlm",n:"DELAY",m:"amount",d:.25},{id:"dlt",n:"TIME",m:"delay, bends",d:.45},{id:"dlf",n:"REPEATS",m:"delay feedback",d:.45},{id:"smr",n:"SMEAR",m:"macro",d:.35},
- {id:"flt",n:"FILTER",m:"low-pass",d:.85},{id:"low",n:"LOW",m:"bass shelf",d:.5},{id:"drv",n:"GRIT",m:"soft drive",d:.12},{id:"vol",n:"LEVEL",m:"output",d:.7}];
+ {id:"flt",n:"FILTER",m:"low-pass",d:.85},{id:"low",n:"LOW",m:"bass and sub",d:.5},{id:"drv",n:"GRIT",m:"soft drive",d:.12},{id:"vol",n:"LEVEL",m:"output",d:.7}];
 const V={};let saved={};try{saved=JSON.parse(localStorage.getItem("eng_v")||"{}")}catch(e){}
 C.forEach(c=>V[c.id]=typeof saved[c.id]==="number"?saved[c.id]:c.d);
 let saveT=0;const persist=()=>{clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem("eng_v",JSON.stringify(V))}catch(e){}},400)};
@@ -100,13 +100,14 @@ function build(){const q=(t,p)=>{const n=ac["create"+t]();if(p)Object.assign(n,p
  [N.str,N.wnd,N.brs,N.plk].forEach(g=>g.connect(N.orch));N.orch.connect(N.duck);N.duck.connect(N.bury);N.bury.connect(N.pres);
  // hiss, un-buried
  const hs=q("BufferSource");hs.buffer=NB;hs.loop=true;hs.start();const hh=q("BiquadFilter",{type:"highpass"});hh.frequency.value=3500;N.hissG=q("Gain");hs.connect(hh);hh.connect(N.hissG);N.hissG.connect(N.stat);N.stat.connect(N.pres);
-
+ // low drone (cellos / basses)
+ N.so=q("Oscillator",{type:"sine"});N.so2=q("Oscillator",{type:"triangle"});N.sg=q("Gain");N.so.frequency.value=N.so2.frequency.value=rootHz();N.so2.detune.value=4;N.so.connect(N.sg);N.so2.connect(N.sg);N.sg.connect(N.orch);N.so.start();N.so2.start();
  N.fng=q("Gain");N.fng.gain.value=0;N.fng.connect(N.orch);
  fx(q);ctl()}
 function fx(q){N.inp=N.pres;
  N.sh=q("BiquadFilter",{type:"lowshelf"});N.sh.frequency.value=180;N.lp=q("BiquadFilter",{type:"lowpass"});N.lp.Q.value=.6;
  N.lfo=q("Oscillator");N.lg=q("Gain");N.lfo.frequency.value=.05;N.lfo.connect(N.lg);N.lg.connect(N.lp.detune);N.lfo.start();
- N.hp=q("BiquadFilter",{type:"highpass"});N.hp.frequency.value=100;N.hp.Q.value=.6;N.inp.connect(N.hp);N.hp.connect(N.sh);N.sh.connect(N.lp);
+ N.inp.connect(N.sh);N.sh.connect(N.lp);
  N.cl=q("Gain");N.ws=q("WaveShaper");const cv=new Float32Array(2048);for(let i=0;i<2048;i++){const x=i/1023.5-1;cv[i]=Math.tanh(x*4)/Math.tanh(4)}N.ws.curve=cv;N.gr=q("Gain");N.mix=q("Gain");
  N.lp.connect(N.cl);N.lp.connect(N.ws);N.ws.connect(N.gr);N.cl.connect(N.mix);N.gr.connect(N.mix);
  N.dL=ac.createDelay(4);N.dR=ac.createDelay(4);N.dL.delayTime.value=N.dR.delayTime.value=.3;N.fL=q("Gain");N.fR=q("Gain");N.lpL=q("BiquadFilter",{type:"lowpass"});N.lpR=q("BiquadFilter",{type:"lowpass"});N.lpL.frequency.value=N.lpR.frequency.value=2600;
@@ -131,7 +132,7 @@ function ctl(){if(!ac||!N.inp)return;const t=ac.currentTime,s=V.smr,T=(p,v,tc=.0
  T(N.pres.gain,.3+.7*eff.pres,forceP?3:6);
  const o=cl(eff.tang*.6+eff.pres*.25+V.bri*.15);T(N.bury.frequency,200*Math.pow(20,o)*(1-.25*V.dark),3);
  T(N.wnd.gain,.35+.6*V.den);T(N.brs.gain,.2+.7*V.dark);T(N.str.gain,1);T(N.plk.gain,.8);
- 
+ T(N.sg.gain,.03+.25*V.low*(.4+.6*V.dark));N.so.frequency.setTargetAtTime(rootHz(),t,4);N.so2.frequency.setTargetAtTime(rootHz(),t,4);
  T(N.hissG.gain,(.008+.07*V.cha)*(1.3-.7*eff.tang),.5);T(N.stat.gain,1);
  // output section (as in the controller)
  T(N.sh.gain,(V.low-.5)*24);T(N.lp.frequency,Math.max(120,150*Math.pow(80,V.flt)*(1-.5*s)));T(N.lg.gain,s*250);
@@ -156,7 +157,7 @@ function voice(t,f,dur,att,kind,glide){if(useFa&&faVoice(kind==="wnd"?(f>350?"fl
  tg.gain.value=1;if(kind==="str"&&R()<dk*.6){const dp=.2+.3*dk,tl=q("Oscillator"),tgg=q("Gain");tg.gain.value=1-dp/2;tl.frequency.value=5+R()*5;tgg.gain.value=dp/2;tl.connect(tgg);tgg.connect(tg.gain);tl.start(t);tl.stop(end+.5)}
  lp.connect(tg);tg.connect(g);g.connect(dest);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(pk*(.6+.4*R()),t+att);g.gain.setValueAtTime(pk*(.6+.4*R()),t+dur);g.gain.linearRampToValueAtTime(0,end)}
 function chordEvent(t){const dk=V.dark;voices=voices.filter(e=>e>t);if(voices.length>16)return;
- const n=2+Math.floor(R()*(1+V.den*3)),oct=pick(V.bri>.6?[1,2,2,3]:V.bri>.3?[1,1,2,2]:[1,1,2,2]),ofs=pick(dk>.5?[0,1,6,3,8,11,-2]:[0,0,5,7,9,2,-3]),base=rootHz()*Math.pow(2,(oct*12+12+ofs)/12),dur=10+R()*20,att=3+R()*5*(1.3-V.mot),kinds=["str","str","str","wnd","wnd","brs"];
+ const n=2+Math.floor(R()*(1+V.den*3)),oct=pick(V.bri>.6?[1,2,2,3]:V.bri>.3?[1,1,2,2]:[0,1,1,2]),ofs=pick(dk>.5?[0,1,6,3,8,11,-2]:[0,0,5,7,9,2,-3]),base=rootHz()*Math.pow(2,(oct*12+12+ofs)/12),dur=10+R()*20,att=3+R()*5*(1.3-V.mot),kinds=["str","str","str","wnd","wnd","brs"];
  for(let k=0;k<n;k++){let st=0;if(k>0)st=R()<dk?pick([1,1,2,6,11,13,.5,1.5,-1,-2,10]):pick([7,12,4,9,16,14,19,-5,-12]);
   const f=base*Math.pow(2,st/12)*(1+(R()-.5)*.03*dk),gl=R()<dk*.55?pick([-1,1])*(.5+R()*2.5):0,d=dur*(.7+R()*.6);voice(t+R()*att*.6,f,d,att,pick(kinds),gl);voices.push(t+d+att*1.6)}
  ev((dk>.55?"cluster ":"chord ")+NOTE(root+ofs)+" ×"+n+" · "+Math.round(dur)+"s")}
