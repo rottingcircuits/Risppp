@@ -58,7 +58,7 @@ body{font:400 1.9vh/1.3 Menlo,"SF Mono","Courier New",monospace}
   <div class="box" style="flex:1.4"><label>NOW</label><div id="ev"></div></div>
  </div>
  <div id="grid"></div>
- <div id="foot"><button id="bf">FORE</button><button id="bb">BACK</button><button id="bs" class="on">AUTO SWELL</button><button id="bd" class="on">AUTO DRIFT</button><button id="br1">ROOT -</button><button id="br2">ROOT +</button><button id="bv">MEMORY</button><button id="lall">LEARN ALL</button><button id="rmap">CLEAR MAP</button><span id="wiz"></span><span class="s" id="ms">MIDI: -</span></div>
+ <div id="foot"><button id="bf">FORE</button><button id="bb">BACK</button><button id="bs" class="on">AUTO SWELL</button><button id="bd" class="on">AUTO DRIFT</button><button id="br1">ROOT -</button><button id="br2">ROOT +</button><button id="bv">VOICES</button><button id="lall">LEARN ALL</button><button id="rmap">CLEAR MAP</button><span id="wiz"></span><span class="s" id="ms">MIDI: -</span></div>
 </div>
 <script>
 const $=i=>document.getElementById(i),R=Math.random,pick=a=>a[R()*a.length|0],cl=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
@@ -67,7 +67,7 @@ const TAU=Math.PI*2;let ac,an,run=false,N={},root=0,forceP=null,auto={drift:true
 // ---------- the sixteen controls (values 0..1) ----------
 const C=[
  {id:"dark",n:"BLISS/DISCORD",m:"gentle to sinister",d:.35,f:v=>v<.03?"BLISS":v>.97?"DISCORD":Math.round(v*100)+"% DARK"},
- {id:"tang",n:"BURIED/CLEAR",m:"filter and static",d:.35},{id:"den",n:"PLAYERS",m:"orchestra size",d:.45},{id:"bri",n:"BRIGHTNESS",m:"bow and register",d:.45},
+ {id:"tang",n:"BURIED/CLEAR",m:"filter and static",d:.35},{id:"den",n:"PLAYERS",m:"how many voices",d:.45},{id:"bri",n:"BRIGHTNESS",m:"bow and register",d:.45},
  {id:"mot",n:"MOTION",m:"speed of change",d:.35},{id:"cha",n:"STATIC",m:"crackle, dropouts",d:.35},{id:"rvm",n:"REVERB",m:"amount",d:.6},{id:"rvt",n:"TAIL",m:"room size",d:.55},
  {id:"dlm",n:"DELAY",m:"amount",d:.25},{id:"dlt",n:"TIME",m:"delay, bends",d:.45},{id:"dlf",n:"REPEATS",m:"delay feedback",d:.45},{id:"smr",n:"SMEAR",m:"smear + memory",d:.35},
  {id:"flt",n:"FILTER",m:"low-pass",d:.85},{id:"low",n:"LOW",m:"bass shelf",d:.5},{id:"drv",n:"GRIT",m:"soft drive",d:.12},{id:"vol",n:"LEVEL",m:"output",d:.7}];
@@ -101,7 +101,8 @@ function build(){const q=(t,p)=>{const n=ac["create"+t]();if(p)Object.assign(n,p
  // hiss, un-buried
  const hs=q("BufferSource");hs.buffer=NB;hs.loop=true;hs.start();const hh=q("BiquadFilter",{type:"highpass"});hh.frequency.value=3500;N.hissG=q("Gain");hs.connect(hh);hh.connect(N.hissG);N.hissG.connect(N.stat);N.stat.connect(N.pres);
 
- N.tap=q("Gain");N.lsg=q("Gain");N.lsg.gain.value=0;fx(q);N.pres.connect(N.tap);N.lsg.connect(N.hp);ctl()}
+ N.ckg=q("Gain");N.ckg.gain.value=0;N.ckg.connect(N.orch);
+ fx(q);ctl()}
 function fx(q){N.inp=N.pres;
  N.sh=q("BiquadFilter",{type:"lowshelf"});N.sh.frequency.value=180;N.lp=q("BiquadFilter",{type:"lowpass"});N.lp.Q.value=.6;
  N.lfo=q("Oscillator");N.lg=q("Gain");N.lfo.frequency.value=.05;N.lfo.connect(N.lg);N.lg.connect(N.lp.detune);N.lfo.start();
@@ -136,7 +137,7 @@ function ctl(){if(!ac||!N.inp)return;const t=ac.currentTime,s=V.smr,T=(p,v,tc=.0
  T(N.sh.gain,(V.low-.5)*24);T(N.lp.frequency,Math.max(120,150*Math.pow(80,V.flt)*(1-.5*s)));T(N.lg.gain,s*250);
  T(N.cl.gain,1-V.drv*.8);T(N.gr.gain,V.drv*.8);
  const dt=.08+V.dlt*V.dlt*1.6;T(N.dL.delayTime,dt,.25);T(N.dR.delayTime,dt*1.37,.25);const fb=Math.min(.92,.12+V.dlf*.7+.2*s);T(N.fL.gain,fb);T(N.fR.gain,fb);T(N.dw.gain,V.dlm*1.1+s*.25);
- T(N.rs.gain,V.rvm*1.3+s*.5);T(N.sS.gain,Math.cos(V.rvt*Math.PI/2));T(N.sL.gain,Math.sin(V.rvt*Math.PI/2));T(N.rout.gain,1);T(N.out.gain,V.vol*V.vol*.9);lsPush()}
+ T(N.rs.gain,V.rvm*1.3+s*.5);T(N.sS.gain,Math.cos(V.rvt*Math.PI/2));T(N.sL.gain,Math.sin(V.rvt*Math.PI/2));T(N.rout.gain,1);T(N.out.gain,V.vol*V.vol*.9);ckPush()}
 function status(){$("mt").style.width=(eff.tang*100)+"%";$("mtx").textContent="clear "+Math.round(eff.tang*100)+"%";$("mdr").textContent=(eff.drift>=0?"+":"")+Math.round(eff.drift*100)+" drift";
  $("mp").style.width=(eff.pres*100)+"%";$("mpx").textContent="presence "+Math.round(eff.pres*100)+"%";$("mpm").textContent=forceP?forceP.toUpperCase():auto.swell?"auto swell":"held"}
 
@@ -169,27 +170,177 @@ function click(t){const q=n=>ac["create"+n](),c=q("BufferSource"),hp=q("BiquadFi
 function burst(t){const q=n=>ac["create"+n](),c=q("BufferSource"),bp=q("BiquadFilter"),g=q("Gain"),d=.1+R()*.5;c.buffer=NB;bp.type="bandpass";bp.frequency.value=800+R()*5200;bp.Q.value=.8+R()*2.5;
  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime((.03+.08*R())*(.4+V.cha),t+.01);g.gain.linearRampToValueAtTime(0,t+d);c.connect(bp);bp.connect(g);g.connect(N.stat);c.start(t,R()*3,d+.05)}
 function plan(upto){const now=ac.currentTime||0,at=x=>Math.max(x,now);
- while(cur.ch<upto){cur.ch+=exp((.05+.22*V.den)*(.5+.5*V.mot));chordEvent(at(cur.ch))}
- while(cur.pz<upto){cur.pz+=exp(.02+.14*V.den*(.4+.6*V.cha));const t=at(cur.pz);if(V.dark>.4&&R()<V.dark*.5){const n=3+(R()*3|0),b=plkPitch();for(let i=0;i<n;i++)pluck(t+i*(.04+R()*.12),b*Math.pow(2,pick([0,1,2,6,.5,-1])/12));ev("col legno ×"+n)}else{pluck(t,plkPitch())}}
- while(cur.hm<upto){cur.hm+=exp(.01+.05*(1-V.dark));harm(at(cur.hm),plkPitch()*2)}
+ while(cur.ch<upto){cur.ch+=exp((.05+.22*V.den)*(.5+.5*V.mot));if(!ckHas("choir"))chordEvent(at(cur.ch))}
+ while(cur.pz<upto){cur.pz+=exp(.02+.14*V.den*(.4+.6*V.cha));const t=at(cur.pz);if(ckHas("bell")){}else if(V.dark>.4&&R()<V.dark*.5){const n=3+(R()*3|0),b=plkPitch();for(let i=0;i<n;i++)pluck(t+i*(.04+R()*.12),b*Math.pow(2,pick([0,1,2,6,.5,-1])/12));ev("col legno ×"+n)}else{pluck(t,plkPitch())}}
+ while(cur.hm<upto){cur.hm+=exp(.01+.05*(1-V.dark));if(!ckHas("bowl"))harm(at(cur.hm),plkPitch()*2)}
  while(cur.cr<upto){cur.cr+=exp(.3+9*V.cha);click(at(cur.cr))}
  while(cur.bu<upto){cur.bu+=exp(.01+.12*V.cha);burst(at(cur.bu))}
  while(cur.dr<upto){cur.dr+=exp(.004+.05*V.cha);if(V.cha>.25){const t=at(cur.dr);N.duck.gain.setTargetAtTime(.12,t,.01);N.duck.gain.setTargetAtTime(1,t+.08+R()*.4,.05);ev("dropout")}}}
 
-// ---------- MEMORY: WebChucK LiSa re-sampling. The page's own sound is recorded into two ring buffers and replayed as grains. SMEAR sets the amount. ----------
-const LSCODE=String.raw`// RISPPP memory: two LiSa buffers keep recording the page's own sound, then replay it as grains.
-// Light: octaves, fifths, forward.  Dark: reversed, tritone, semitone, slowed.  STATIC adds stutters and freezes.
-global float dark; global float den; global float bri; global float mot; global float cha; global float mem;
-0.35 => dark; 0.45 => den; 0.45 => bri; 0.35 => mot; 0.35 => cha; 0.35 => mem;
+// ---------- colour theme (logo stays oatmeal) ----------
+const TH={lime:["#3dff6c","61,255,108"],plum:["#b86bff","184,107,255"],banana:["#ffe135","255,225,53"],cherry:["#ff3b50","255,59,80"]};
+function theme(n){if(!TH[n])n="lime";const r=document.documentElement.style;r.setProperty("--gr",TH[n][0]);r.setProperty("--glow","rgba("+TH[n][1]+",.35)");
+ document.querySelectorAll("#th button").forEach(b=>b.classList.toggle("on",b.dataset.t===n));try{localStorage.setItem("eng_theme",n)}catch(e){}}
+document.querySelectorAll("#th button").forEach(b=>b.onclick=()=>theme(b.dataset.t));
+{let t="lime";try{t=localStorage.getItem("eng_theme")||"lime"}catch(e){}theme(t)}
+
+// ---------- WebChucK choir (FMVoices) + FM bells + banded-waveguide bowls + LiSa memory; no wind instruments. ----------
+// The ChucK program is built from sections. If a full version fails to compile, smaller ones are tried, and the built-in synth voices cover anything missing.
+const CKS={head:String.raw`// RISPPP choir: FMVoices vowel choir, FM bells, banded-waveguide bowls, and LiSa memory. No wind instruments.
+global float dark; global float den; global float bri; global float mot; global float cha; global float rootHz; global float mem;
+0.35 => dark; 0.45 => den; 0.45 => bri; 0.35 => mot; 0.35 => cha; 55.0 => rootHz; 0.35 => mem;
+Gain bus;
+int active;
+[1.0,2.0,2.0,3.0] @=> float OCT_H[];
+[1.0,1.0,2.0,2.0] @=> float OCT_M[];
+[0.0,0.0,5.0,7.0,9.0,2.0,-3.0] @=> float OFS_L[];
+[0.0,1.0,6.0,3.0,8.0,11.0,-2.0] @=> float OFS_D[];
+[7.0,12.0,4.0,9.0,16.0,14.0,19.0,-5.0,-12.0] @=> float CONS[];
+[1.0,1.0,2.0,6.0,11.0,13.0,0.5,1.5,-1.0,-2.0,10.0] @=> float DISS[];
 [1.0,2.0,0.5,1.5,1.0,0.75,1.3333,1.0] @=> float R_LIGHT[];
 [1.0,0.5,-1.0,0.7071,1.0595,0.25,-0.5,1.4142,-0.7937,1.0] @=> float R_DARK[];
-
 fun float pick(float a[]) { return a[Math.random2(0, a.size()-1)]; }
+fun float expo(float rate) { return -Math.log(1.0 - Math.randomf()) / rate; }
+fun float hz(float semis) { return rootHz * Math.pow(2.0, semis / 12.0); }
+fun float octave() {
+    if (bri > 0.6) return pick(OCT_H);
+    return pick(OCT_M);
+}
+fun float noteSemis() {
+    float st;
+    if (Math.randomf() < dark) { pick(DISS) => st; } else { pick(CONS) => st; }
+    return octave() * 12.0 + 12.0 + st;
+}
+`,
+ choir:[String.raw`
+fun void choirVoice(float f, float len, float att, float gl, float wait, float ph) {
+    wait::second => now;
+    active++;
+    FMVoices v => ADSR e => Pan2 p => dac;
+    e => bus;
+    Math.random2f(-0.8, 0.8) => p.pan;
+    0.5 => p.gain;
+    e.set(att::second, 0.5::second, 1.0, 4::second);
+    f => v.freq;
+    0.3 + 0.4 * Math.randomf() => v.spectralTilt;
+    0.1 + 0.2 * Math.randomf() => v.lfoDepth;
+    v.noteOn(0.6);
+    e.keyOn();
+    now => time t0;
+    len::second => dur d;
+    while (now - t0 < d) {
+        (now - t0) / second => float el;
+        Math.sin(ph + el * 0.35) * 0.5 + 0.5 => float vw;
+        vw => v.vowel;
+        if (gl != 0.0) { f * Math.pow(2.0, gl * (el / (d / second)) / 12.0) => v.freq; }
+        60::ms => now;
+    }
+    v.noteOff(0.5);
+    e.keyOff();
+    4::second => now;
+    v =< e;
+    e =< p;
+    p =< dac;
+    e =< bus;
+    active--;
+}
 
+fun void chord() {
+    if (active > 14) return;
+    (Math.randomf() * (1.0 + den * 3.0)) $ int => int extra;
+    3 + extra => int n;
+    float ofs;
+    if (dark > 0.5) { pick(OFS_D) => ofs; } else { pick(OFS_L) => ofs; }
+    (octave() * 12.0 + 12.0 + ofs) => float baseSemis;
+    10.0 + Math.randomf() * 20.0 => float len;
+    4.0 + Math.randomf() * 5.0 * (1.3 - mot) => float att;
+    for (0 => int k; k < n; k++) {
+        0.0 => float st;
+        if (k > 0) {
+            if (Math.randomf() < dark) { pick(DISS) => st; } else { pick(CONS) => st; }
+        }
+        hz(baseSemis + st) * (1.0 + (Math.randomf() - 0.5) * (0.006 + 0.03 * dark)) => float f;
+        0.0 => float gl;
+        if (Math.randomf() < dark * 0.5) {
+            (0.5 + Math.randomf() * 2.5) => gl;
+            if (Math.randomf() < 0.5) { -gl => gl; }
+        }
+        spork ~ choirVoice(f, len * (0.7 + Math.randomf() * 0.6), att, gl, Math.randomf() * 3.0, Math.randomf() * 6.28);
+    }
+}
+
+fun void chordLoop() {
+    while (true) {
+        expo((0.04 + 0.16 * den) * (0.5 + 0.5 * mot)) => float w;
+        w::second => now;
+        chord();
+    }
+}
+`,"spork ~ chordLoop();\n"],
+ bell:[String.raw`
+fun void bellVoice(float f, float wait) {
+    wait::second => now;
+    TubeBell tb => Pan2 p => dac;
+    tb => bus;
+    Math.random2f(-0.8, 0.8) => p.pan;
+    0.4 => p.gain;
+    f => tb.freq;
+    tb.noteOn(0.4 + 0.4 * Math.randomf());
+    6::second => now;
+    tb.noteOff(0.5);
+    2::second => now;
+    tb =< p;
+    p =< dac;
+    tb =< bus;
+}
+
+fun void bellLoop() {
+    while (true) {
+        expo(0.02 + 0.1 * den * (0.4 + 0.6 * cha)) => float w;
+        w::second => now;
+        hz(noteSemis()) => float f;
+        if (dark > 0.4 && Math.randomf() < dark * 0.5) {
+            3 + Math.random2(0, 2) => int n;
+            for (0 => int i; i < n; i++) {
+                spork ~ bellVoice(f * Math.pow(2.0, pick(DISS) / 12.0), i * (0.05 + Math.randomf() * 0.2));
+            }
+        } else {
+            spork ~ bellVoice(f, 0.0);
+        }
+    }
+}
+`,"spork ~ bellLoop();\n"],
+ bowl:[String.raw`
+fun void bowlVoice(float f, float len) {
+    BandedWG bw => Pan2 p => dac;
+    bw => bus;
+    Math.random2f(-0.7, 0.7) => p.pan;
+    0.4 => p.gain;
+    if (Math.randomf() < dark) { bw.preset(Math.random2(0, 1) * 3); } else { bw.preset(Math.random2(1, 2)); }
+    f => bw.freq;
+    0.4 => bw.bowPressure;
+    bw.startBowing(0.3);
+    len::second => now;
+    bw.stopBowing(0.5);
+    4::second => now;
+    bw =< p;
+    p =< dac;
+    bw =< bus;
+}
+
+fun void bowlLoop() {
+    while (true) {
+        expo(0.015 + 0.045 * (1.0 - dark * 0.5)) => float w;
+        w::second => now;
+        spork ~ bowlVoice(hz(noteSemis()), 6.0 + Math.randomf() * 8.0);
+    }
+}
+`,"spork ~ bowlLoop();\n"],
+ mem:[String.raw`
 LiSa a => Pan2 pa => dac;
 LiSa b => Pan2 pb => dac;
-adc => a;
-adc => b;
+bus => a;
+bus => b;
 -0.7 => pa.pan;
 0.7 => pb.pan;
 
@@ -250,33 +401,26 @@ fun void player(LiSa l, float len) {
         }
     }
 }
-
-setup(a, 14.0);
-setup(b, 23.0);
-spork ~ player(a, 14.0);
-spork ~ player(b, 23.0);
-while (true) { 1::second => now; }
-`;
-let LS=null,lsState="idle",lsOn=true;
-function lsUI(){const b=$("bv");if(!b)return;b.textContent=lsState==="loading"?"MEMORY: LOADING...":lsState==="failed"?"MEMORY FAILED (tap: retry)":lsState==="ready"?(lsOn?"MEMORY: ON":"MEMORY: OFF"):"MEMORY";b.classList.toggle("on",lsState==="ready"&&lsOn)}
-function lsPush(){if(lsState==="ready"&&LS){try{["dark","den","bri","mot","cha"].forEach(k=>LS.setFloat(k,V[k]));LS.setFloat("mem",V.smr)}catch(e){}}
- if(N.lsg)N.lsg.gain.setTargetAtTime(lsState==="ready"&&lsOn?.9:0,ac.currentTime,.4)}
-async function lsInit(){if(lsState==="loading"||lsState==="ready")return;lsState="loading";lsUI();const msg=[];
- try{const mod=await import("https://cdn.jsdelivr.net/npm/webchuck/+esm");LS=await mod.Chuck.init([],ac);
-  try{LS.chuckPrint=m=>{msg.push(String(m));$("wiz").textContent="chuck: "+String(m).slice(0,70)}}catch(e){}
-  LS.connect(N.lsg);try{N.tap.connect(LS)}catch(e){throw new Error("ChucK node has no audio input")}
-  const id=await LS.runCode(LSCODE);if(!id)throw new Error("ChucK code did not compile: "+msg.slice(-2).join(" | "));
-  await new Promise(r=>setTimeout(r,300));lsState="ready";lsPush();ev("memory on")}
- catch(e){lsState="failed";LS=null;$("wiz").textContent=String(e&&e.message||e).slice(0,110);try{console.error(e)}catch(_){}}
- lsUI()}
-$("bv").onclick=()=>{if(lsState==="failed"){lsInit();return}if(lsState==="ready"){lsOn=!lsOn;lsUI();lsPush();ev(lsOn?"memory on":"memory off")}};
-
-// ---------- colour theme (logo stays oatmeal) ----------
-const TH={lime:["#3dff6c","61,255,108"],plum:["#b86bff","184,107,255"],banana:["#ffe135","255,225,53"],cherry:["#ff3b50","255,59,80"]};
-function theme(n){if(!TH[n])n="lime";const r=document.documentElement.style;r.setProperty("--gr",TH[n][0]);r.setProperty("--glow","rgba("+TH[n][1]+",.35)");
- document.querySelectorAll("#th button").forEach(b=>b.classList.toggle("on",b.dataset.t===n));try{localStorage.setItem("eng_theme",n)}catch(e){}}
-document.querySelectorAll("#th button").forEach(b=>b.onclick=()=>theme(b.dataset.t));
-{let t="lime";try{t=localStorage.getItem("eng_theme")||"lime"}catch(e){}theme(t)}
+`,"setup(a, 14.0);\nsetup(b, 23.0);\nspork ~ player(a, 14.0);\nspork ~ player(b, 23.0);\n"]};
+const CKLADDER=[["choir","bell","bowl","mem"],["choir","bell","mem"],["choir","bowl","mem"],["choir","mem"],["choir","bell","bowl"],["choir"]];
+const ckProg=f=>CKS.head+f.map(k=>CKS[k][0]).join("")+f.map(k=>CKS[k][1]).join("")+"while (true) { 1::second => now; }\n";
+let CK=null,ckState="idle",useCk=true,ckFeat=[];
+const ckOn=()=>useCk&&ckState==="ready";
+const ckHas=k=>ckOn()&&ckFeat.indexOf(k)>=0;
+function ckUI(){const b=$("bv");if(!b)return;b.textContent=ckState==="loading"?"VOICES: LOADING...":ckState==="failed"?"CHUCK FAILED (tap: retry)":ckOn()?"VOICES: CHUCK":"VOICES: SYNTH";b.classList.toggle("on",ckOn())}
+function ckPush(){if(ckState==="ready"&&CK){try{["dark","den","bri","mot","cha"].forEach(k=>CK.setFloat(k,V[k]));CK.setFloat("rootHz",rootHz());CK.setFloat("mem",V.smr)}catch(e){}}
+ if(N.ckg)N.ckg.gain.setTargetAtTime(ckOn()?.6:0,ac.currentTime,.4)}
+async function ckInit(){if(ckState==="loading"||ckState==="ready")return;ckState="loading";ckUI();const msg=[];
+ try{const mod=await import("https://cdn.jsdelivr.net/npm/webchuck/+esm");CK=await mod.Chuck.init([],ac);
+  try{CK.chuckPrint=m=>{msg.push(String(m));$("wiz").textContent="chuck: "+String(m).slice(0,70)}}catch(e){}
+  CK.connect(N.ckg);let ok=null;
+  for(const f of CKLADDER){let id=0;try{id=await CK.runCode(ckProg(f))}catch(e){msg.push(String(e&&e.message||e))}if(id){ok=f;break}}
+  if(!ok)throw new Error("ChucK code did not compile: "+msg.slice(-2).join(" | "));
+  ckFeat=ok;await new Promise(r=>setTimeout(r,300));ckState="ready";ckPush();ev("ChucK: "+ok.join(" + "));
+  $("wiz").textContent=ok.length<4?"chuck loaded: "+ok.join(", ")+" (others failed to compile)":"chuck: choir, bells, bowls, memory"}
+ catch(e){ckState="failed";CK=null;$("wiz").textContent=String(e&&e.message||e).slice(0,110);try{console.error(e)}catch(_){}}
+ ckUI()}
+$("bv").onclick=()=>{if(ckState==="failed"){ckInit();return}if(ckState==="ready"){useCk=!useCk;ckUI();ckPush();ev(useCk?"voices: ChucK":"voices: synth")}};
 
 // ---------- MIDI: learn any knob; mapping is remembered ----------
 let MAP={};try{MAP=JSON.parse(localStorage.getItem("eng_map")||"{}")}catch(e){}
@@ -305,7 +449,7 @@ function btn(){$("bf").classList.toggle("on",forceP==="fore");$("bb").classList.
 $("go").onclick=()=>{ac=new AudioContext();ac.resume();ac.onstatechange=()=>{if(ac.state!=="running")ac.resume()};
  an=ac.createAnalyser();an.fftSize=256;build();const md=ac.createMediaStreamDestination(),fbk=()=>{try{an.connect(ac.destination)}catch(e){}};an.connect(md);
  try{const o=document.createElement("audio");o.setAttribute("playsinline","");o.srcObject=md.stream;document.body.appendChild(o);N.el=o;const pr=o.play();if(pr)pr.catch(fbk)}catch(e){fbk()}
- $("gate").style.display="none";$("app").style.display="flex";run=true;buildUI();showMap();status2();btn();lsInit();
+ $("gate").style.display="none";$("app").style.display="flex";run=true;buildUI();showMap();status2();btn();ckInit();
  if(navigator.wakeLock)navigator.wakeLock.request("screen").catch(()=>{});
  {const n=ac.currentTime;cur={ch:n,pz:n+3,hm:n+8,cr:n,bu:n+2,dr:n+5};}plan(ac.currentTime+6);
  setInterval(()=>{plan(ac.currentTime+5)},700);{let lw=performance.now()/1000;setInterval(()=>{const n=performance.now()/1000;walk(n,n-lw);lw=n;ctl();status()},250)};
