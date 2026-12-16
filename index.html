@@ -67,7 +67,7 @@ const TAU=Math.PI*2;let ac,an,run=false,N={},root=0,forceP=null,auto={drift:true
 // ---------- the sixteen controls (values 0..1) ----------
 const C=[
  {id:"dark",n:"BLISS/DISCORD",m:"gentle to sinister",d:.35,f:v=>v<.03?"BLISS":v>.97?"DISCORD":Math.round(v*100)+"% DARK"},
- {id:"tang",n:"BURIED/CLEAR",m:"filter and static",d:.35},{id:"den",n:"PLAYERS",m:"how many voices",d:.45},{id:"bri",n:"BRIGHTNESS",m:"bow and register",d:.45},
+ {id:"tang",n:"BURIED/CLEAR",m:"filter and static",d:.35},{id:"den",n:"PLAYERS",m:"orchestra size",d:.45},{id:"bri",n:"BRIGHTNESS",m:"bow and register",d:.45},
  {id:"mot",n:"MOTION",m:"speed of change",d:.35},{id:"cha",n:"STATIC",m:"crackle, dropouts",d:.35},{id:"rvm",n:"REVERB",m:"amount",d:.6},{id:"rvt",n:"TAIL",m:"room size",d:.55},
  {id:"dlm",n:"DELAY",m:"amount",d:.25},{id:"dlt",n:"TIME",m:"delay, bends",d:.45},{id:"dlf",n:"REPEATS",m:"delay feedback",d:.45},{id:"smr",n:"SMEAR",m:"smear + memory",d:.35},
  {id:"flt",n:"FILTER",m:"low-pass",d:.85},{id:"low",n:"LOW",m:"bass shelf",d:.5},{id:"drv",n:"GRIT",m:"soft drive",d:.12},{id:"vol",n:"LEVEL",m:"output",d:.7}];
@@ -101,8 +101,7 @@ function build(){const q=(t,p)=>{const n=ac["create"+t]();if(p)Object.assign(n,p
  // hiss, un-buried
  const hs=q("BufferSource");hs.buffer=NB;hs.loop=true;hs.start();const hh=q("BiquadFilter",{type:"highpass"});hh.frequency.value=3500;N.hissG=q("Gain");hs.connect(hh);hh.connect(N.hissG);N.hissG.connect(N.stat);N.stat.connect(N.pres);
 
- N.ckg=q("Gain");N.ckg.gain.value=0;N.ckg.connect(N.orch);
- fx(q);ctl()}
+ buildWT();N.lsg=q("Gain");N.lsg.gain.value=0;N.shG=q("Gain");N.shG.gain.value=0;N.shD=ac.createDelay(1);N.shD.delayTime.value=.12;fx(q);N.lsg.connect(N.hp);N.shG.connect(N.shD);N.shD.connect(N.rs);ctl()}
 function fx(q){N.inp=N.pres;
  N.sh=q("BiquadFilter",{type:"lowshelf"});N.sh.frequency.value=180;N.lp=q("BiquadFilter",{type:"lowpass"});N.lp.Q.value=.6;
  N.lfo=q("Oscillator");N.lg=q("Gain");N.lfo.frequency.value=.05;N.lfo.connect(N.lg);N.lg.connect(N.lp.detune);N.lfo.start();
@@ -137,14 +136,14 @@ function ctl(){if(!ac||!N.inp)return;const t=ac.currentTime,s=V.smr,T=(p,v,tc=.0
  T(N.sh.gain,(V.low-.5)*24);T(N.lp.frequency,Math.max(120,150*Math.pow(80,V.flt)*(1-.5*s)));T(N.lg.gain,s*250);
  T(N.cl.gain,1-V.drv*.8);T(N.gr.gain,V.drv*.8);
  const dt=.08+V.dlt*V.dlt*1.6;T(N.dL.delayTime,dt,.25);T(N.dR.delayTime,dt*1.37,.25);const fb=Math.min(.92,.12+V.dlf*.7+.2*s);T(N.fL.gain,fb);T(N.fR.gain,fb);T(N.dw.gain,V.dlm*1.1+s*.25);
- T(N.rs.gain,V.rvm*1.3+s*.5);T(N.sS.gain,Math.cos(V.rvt*Math.PI/2));T(N.sL.gain,Math.sin(V.rvt*Math.PI/2));T(N.rout.gain,1);T(N.out.gain,V.vol*V.vol*.9);ckPush()}
+ T(N.rs.gain,V.rvm*1.3+s*.5);T(N.sS.gain,Math.cos(V.rvt*Math.PI/2));T(N.sL.gain,Math.sin(V.rvt*Math.PI/2));T(N.rout.gain,1);T(N.out.gain,V.vol*V.vol*.9);wkPush()}
 function status(){$("mt").style.width=(eff.tang*100)+"%";$("mtx").textContent="clear "+Math.round(eff.tang*100)+"%";$("mdr").textContent=(eff.drift>=0?"+":"")+Math.round(eff.drift*100)+" drift";
  $("mp").style.width=(eff.pres*100)+"%";$("mpx").textContent="presence "+Math.round(eff.pres*100)+"%";$("mpm").textContent=forceP?forceP.toUpperCase():auto.swell?"auto swell":"held"}
 
 // ---------- players ----------
 let cur={ch:0,pz:0,hm:0,cr:0,bu:0,dr:0},voices=[];
 const exp=x=>-Math.log(1-R())/x;
-function voice(t,f,dur,att,kind,glide){const q=n=>ac["create"+n](),g=q("Gain"),lp=q("BiquadFilter"),tg=q("Gain"),dk=V.dark,end=t+dur+att;lp.type="lowpass";lp.Q.value=.6;
+function voice(t,f,dur,att,kind,glide){if(modMode){modVoice(t,f,dur,att,kind);return}const q=n=>ac["create"+n](),g=q("Gain"),lp=q("BiquadFilter"),tg=q("Gain"),dk=V.dark,end=t+dur+att;lp.type="lowpass";lp.Q.value=.6;
  let types,dest,pk,fo;
  if(kind==="str"){types=["sawtooth","sawtooth"];dest=N.str;pk=.07;lp.frequency.value=Math.min(9000,f*(2+7*V.bri))}
  else if(kind==="wnd"){types=["triangle","square"];dest=N.wnd;pk=.08;lp.frequency.value=Math.min(7000,f*(1.5+4*V.bri))}
@@ -160,22 +159,92 @@ function chordEvent(t){const dk=V.dark;voices=voices.filter(e=>e>t);if(voices.le
  for(let k=0;k<n;k++){let st=0;if(k>0)st=R()<dk?pick([1,1,2,6,11,13,.5,1.5,-1,-2,10]):pick([7,12,4,9,16,14,19,-5,-12]);
   const f=base*Math.pow(2,st/12)*(1+(R()-.5)*.03*dk),gl=R()<dk*.55?pick([-1,1])*(.5+R()*2.5):0,d=dur*(.7+R()*.6);voice(t+R()*att*.6,f,d,att,pick(kinds),gl);voices.push(t+d+att*1.6)}
  ev((dk>.55?"cluster ":"chord ")+NOTE(root+ofs)+" ×"+n+" · "+Math.round(dur)+"s")}
-function pluck(t,f){const q=n=>ac["create"+n](),o=q("Oscillator"),g=q("Gain"),lp=q("BiquadFilter"),c=q("BufferSource"),cg=q("Gain"),d=.3+R()*1.3;
+function pluck(t,f){if(modMode){glassBell(t,f);return}const q=n=>ac["create"+n](),o=q("Oscillator"),g=q("Gain"),lp=q("BiquadFilter"),c=q("BufferSource"),cg=q("Gain"),d=.3+R()*1.3;
  o.type="triangle";o.frequency.value=f;lp.type="lowpass";lp.frequency.value=900+3500*V.bri;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.14,t+.004);g.gain.exponentialRampToValueAtTime(.0002,t+d);
  o.connect(g);g.connect(lp);o.start(t);o.stop(t+d+.1);c.buffer=NB;cg.gain.setValueAtTime(.05,t);cg.gain.exponentialRampToValueAtTime(.0002,t+.03);c.connect(cg);cg.connect(lp);c.start(t,R()*3,.04);lp.connect(N.plk)}
 function plkPitch(){const dk=V.dark,st=R()<dk?pick([0,1,2,6,11,13,.5,-1]):pick([0,7,12,4,9,16,14]);return rootHz()*Math.pow(2,(pick([1,2,2,3])*12+12+st)/12)}
-function harm(t,f){const q=n=>ac["create"+n](),o=q("Oscillator"),o2=q("Oscillator"),g=q("Gain"),d=5+R()*5;o.type=o2.type="sine";o.frequency.value=f;o2.frequency.value=f*2.003;
+function harm(t,f){if(modMode){airWhistle(t,f);return}const q=n=>ac["create"+n](),o=q("Oscillator"),o2=q("Oscillator"),g=q("Gain"),d=5+R()*5;o.type=o2.type="sine";o.frequency.value=f;o2.frequency.value=f*2.003;
  const g2=q("Gain");g2.gain.value=.3;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.05,t+.8);g.gain.exponentialRampToValueAtTime(.0002,t+d);o.connect(g);o2.connect(g2);g2.connect(g);g.connect(N.str);o.start(t);o2.start(t);o.stop(t+d+.1);o2.stop(t+d+.1)}
 function click(t){const q=n=>ac["create"+n](),c=q("BufferSource"),hp=q("BiquadFilter"),g=q("Gain");c.buffer=NB;hp.type="highpass";hp.frequency.value=1500+R()*5500;g.gain.value=(.01+.12*R()*R())*(.3+V.cha);c.connect(hp);hp.connect(g);g.connect(N.stat);c.start(t,R()*3,.004+R()*.016)}
 function burst(t){const q=n=>ac["create"+n](),c=q("BufferSource"),bp=q("BiquadFilter"),g=q("Gain"),d=.1+R()*.5;c.buffer=NB;bp.type="bandpass";bp.frequency.value=800+R()*5200;bp.Q.value=.8+R()*2.5;
  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime((.03+.08*R())*(.4+V.cha),t+.01);g.gain.linearRampToValueAtTime(0,t+d);c.connect(bp);bp.connect(g);g.connect(N.stat);c.start(t,R()*3,d+.05)}
 function plan(upto){const now=ac.currentTime||0,at=x=>Math.max(x,now);
- while(cur.ch<upto){cur.ch+=exp((.05+.22*V.den)*(.5+.5*V.mot));if(!ckHas("choir"))chordEvent(at(cur.ch))}
- while(cur.pz<upto){cur.pz+=exp(.02+.14*V.den*(.4+.6*V.cha));const t=at(cur.pz);if(ckHas("bell")){}else if(V.dark>.4&&R()<V.dark*.5){const n=3+(R()*3|0),b=plkPitch();for(let i=0;i<n;i++)pluck(t+i*(.04+R()*.12),b*Math.pow(2,pick([0,1,2,6,.5,-1])/12));ev("col legno ×"+n)}else{pluck(t,plkPitch())}}
- while(cur.hm<upto){cur.hm+=exp(.01+.05*(1-V.dark));if(!ckHas("bowl"))harm(at(cur.hm),plkPitch()*2)}
+ while(cur.ch<upto){cur.ch+=exp((.05+.22*V.den)*(.5+.5*V.mot));chordEvent(at(cur.ch))}
+ while(cur.pz<upto){cur.pz+=exp(.02+.14*V.den*(.4+.6*V.cha));const t=at(cur.pz);if(V.dark>.4&&R()<V.dark*.5){const n=3+(R()*3|0),b=plkPitch();for(let i=0;i<n;i++)pluck(t+i*(.04+R()*.12),b*Math.pow(2,pick([0,1,2,6,.5,-1])/12));ev("col legno ×"+n)}else{pluck(t,plkPitch())}}
+ while(cur.hm<upto){cur.hm+=exp(.01+.05*(1-V.dark));harm(at(cur.hm),plkPitch()*2)}
  while(cur.cr<upto){cur.cr+=exp(.3+9*V.cha);click(at(cur.cr))}
  while(cur.bu<upto){cur.bu+=exp(.01+.12*V.cha);burst(at(cur.bu))}
  while(cur.dr<upto){cur.dr+=exp(.004+.05*V.cha);if(V.cha>.25){const t=at(cur.dr);N.duck.gain.setTargetAtTime(.12,t,.01);N.duck.gain.setTargetAtTime(1,t+.08+R()*.4,.05);ev("dropout")}}}
+
+// ---------- MODERN voices: steady pitch (no vibrato, no glides), evolving wavetable pads with filtered-noise air, FM glass bells, a granular memory of the page's own sound, and a shimmer reverb ----------
+let modMode=true;try{modMode=localStorage.getItem("eng_mod")!=="0"}catch(e){}
+let WT=[];
+function buildWT(){WT=[];for(let k=0;k<28;k++){const nh=56,re=new Float32Array(nh+1),im=new Float32Array(nh+1),al=.55+R()*1.1,h0=2+R()*12,hw=1+R()*3,h1=3+R()*20,jag=R()*.8;
+ for(let h=1;h<=nh;h++){let a=1/Math.pow(h,al);a*=1+1.6*Math.exp(-Math.pow((h-h0)/hw,2))+Math.exp(-Math.pow((h-h1)/2,2));a*=1+jag*(R()*2-1);const ph=R()*TAU;re[h]=a*Math.cos(ph);im[h]=a*Math.sin(ph)}
+ WT.push(ac.createPeriodicWave(re,im))}}
+// pad: two or three detuned layers, each crossfading between two random digital wavetables over its life; cutoff follows a random walk (no periodic sweep); a band of noise adds air
+function modVoice(t,f,dur,att,kind){const q=n=>ac["create"+n](),dk=V.dark,end=t+dur+att+3.5,g=q("Gain"),lp=q("BiquadFilter"),hp=q("BiquadFilter");
+ hp.type="highpass";hp.frequency.value=Math.max(90,f*.45);hp.Q.value=.4;lp.type="lowpass";lp.Q.value=.7+2*dk*R();
+ const open=Math.min(10000,f*(2.5+9*V.bri)*(kind==="brs"?.7:1)*(1-.35*dk)),shut=Math.max(250,f*1.2);
+ lp.frequency.setValueAtTime(shut,t);const steps=3+(R()*3|0),ts=Array.from({length:steps},()=>t+att*.4+R()*(dur+att*.5)).sort((a,b)=>a-b);
+ ts.forEach(x=>lp.frequency.exponentialRampToValueAtTime(Math.max(shut,open*(.35+.65*R())),Math.min(x,end-1.5)));lp.frequency.exponentialRampToValueAtTime(shut*1.2,end);
+ const layers=kind==="str"?3:2;
+ for(let l=0;l<layers;l++){const dt=(l-(layers-1)/2)*(4+8*dk)*(.6+.8*R()),ga=q("Gain"),gb=q("Gain"),a0=R()<.5?1:0;
+  ga.gain.setValueAtTime(a0,t);ga.gain.linearRampToValueAtTime(1-a0,end-2);gb.gain.setValueAtTime(1-a0,t);gb.gain.linearRampToValueAtTime(a0,end-2);
+  [[ga,pick(WT)],[gb,pick(WT)]].forEach(([gg,w])=>{const o=q("Oscillator");o.setPeriodicWave(w);o.frequency.value=f;o.detune.value=dt;const lg=q("Gain");lg.gain.value=.55/layers;o.connect(gg);gg.connect(lg);lg.connect(hp);o.start(t);o.stop(end+.2)})}
+ const ns=q("BufferSource"),nb=q("BiquadFilter"),ng=q("Gain");ns.buffer=NB;ns.loop=true;nb.type="bandpass";nb.frequency.value=f*pick([2,3,4,6]);nb.Q.value=10+R()*15;ng.gain.value=.5*(kind==="wnd"?1.5:1)*(.5+.5*V.cha);ns.connect(nb);nb.connect(ng);ng.connect(lp);ns.start(t,R()*3);ns.stop(end+.2);
+ hp.connect(lp);lp.connect(g);g.connect(kind==="brs"?N.brs:kind==="wnd"?N.wnd:N.str);
+ const pk=.13*(1+.3*dk)*(.7+.5*R());g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(pk,t+att);g.gain.setValueAtTime(pk,t+dur);g.gain.linearRampToValueAtTime(0,end)}
+// glass bell: FM with an inharmonic ratio and a quickly fading modulation index (bright strike, soft ring)
+function glassBell(t,f){const q=n=>ac["create"+n](),dk=V.dark,d=3+R()*5,ratio=R()<dk?pick([1.4142,2.76,3.5,5.19]):pick([2,3,4,1.5]),idx=(1.5+3*R())*(1+dk);
+ [[1,1],[2.7,.25]].forEach(([r,a])=>{const c=q("Oscillator"),m=q("Oscillator"),mg=q("Gain"),g=q("Gain");c.frequency.value=f*r;m.frequency.value=f*r*ratio;m.connect(mg);mg.connect(c.frequency);
+  mg.gain.setValueAtTime(idx*f*r,t);mg.gain.exponentialRampToValueAtTime(idx*f*r*.04,t+d*.6);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.11*a,t+.006);g.gain.exponentialRampToValueAtTime(.0002,t+d);
+  c.connect(g);g.connect(N.plk);c.start(t);m.start(t);c.stop(t+d+.1);m.stop(t+d+.1)})}
+// breathy pitched noise instead of pure harmonics
+function airWhistle(t,f){const q=n=>ac["create"+n](),ns=q("BufferSource"),b1=q("BiquadFilter"),b2=q("BiquadFilter"),g=q("Gain"),d=5+R()*4,a=1.5+R()*1.5;ns.buffer=NB;ns.loop=true;
+ b1.type=b2.type="bandpass";b1.frequency.value=f;b2.frequency.value=f*1.5;b1.Q.value=b2.Q.value=25+R()*20;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.9,t+a);g.gain.exponentialRampToValueAtTime(.0002,t+d);
+ ns.connect(b1);ns.connect(b2);b1.connect(g);b2.connect(g);g.connect(N.str);ns.start(t,R()*3);ns.stop(t+d+.1)}
+// worklets: granular memory (records the page's own sound, replays grains) and a +1 octave pitch shifter for the shimmer
+const WK=`
+class Mem extends AudioWorkletProcessor{
+ constructor(){super();this.L=Math.floor(sampleRate*20);this.b=new Float32Array(this.L);this.w=0;this.g=[];this.p={mem:.35,den:.45,bri:.45,dark:.35,cha:.35};this.nx=sampleRate*2;this.fz=0;this.fl=0;this.bu=0;this.bl=0;this.bs=0;this.br=1;
+  this.port.onmessage=e=>{Object.assign(this.p,e.data)}}
+ add(s,r,len,gn){const pan=Math.random();this.g.push({s:s,r:r,len:len,a:0,g:gn,l:Math.cos(pan*1.5708),rr:Math.sin(pan*1.5708)})}
+ spawn(){const p=this.p,sr=sampleRate,L=this.L;if(this.g.length>=24)return;
+  if(this.bu>0){this.bu--;this.add(this.bs,this.br,this.bl,p.mem*.5);this.nx+=this.bl*.8;return}
+  const RL=[1,2,.5,1.5,1,.75,1.3333,1],RD=[1,.5,-1,.7071,1.0595,.25,-.5,1.4142,-.7937,1];
+  const r=Math.random()<p.dark?RD[Math.random()*RD.length|0]:RL[Math.random()*RL.length|0];
+  if(this.fz<=0&&Math.random()<p.cha*.04){this.fz=sr*(3+Math.random()*4);this.fl=(.3+.7*Math.random())*L}
+  const len=sr*(.06+(1-p.bri)*.5+Math.random()*.25);let lag=this.fz>0?this.fl+(Math.random()-.5)*.06*sr:(.1+.9*Math.random())*L;
+  const st=(((this.w-lag)%L)+L)%L;
+  if(Math.random()<p.cha*.35){this.bu=1+(Math.random()*5|0);this.bl=sr*(.05+Math.random()*.1);this.bs=st;this.br=r;this.add(st,r,this.bl,p.mem*.5);this.nx+=this.bl*.8;return}
+  this.add(st,r,len,p.mem*.5);this.nx+=(.5-.42*p.den)*(.5+Math.random())*sr}
+ process(inputs,outputs){const inp=inputs[0],out=outputs[0],n=out[0].length,L=this.L,p=this.p,a=inp&&inp[0],b2=inp&&inp[1];
+  for(let i=0;i<n;i++){this.b[this.w]=a?(b2?(a[i]+b2[i])*.5:a[i]):0;this.w=(this.w+1)%L}
+  this.fz-=n;this.nx-=n;if(p.mem>.02){let c=0;while(this.nx<=0&&c++<4)this.spawn()}else if(this.nx<0)this.nx=sampleRate;
+  for(let k=this.g.length-1;k>=0;k--){const g=this.g[k];let dead=false;
+   for(let i=0;i<n;i++){if(g.a>=g.len){dead=true;break}
+    const ph=g.a/g.len,win=.5-.5*Math.cos(6.2831853*ph),pos=g.s+g.a*g.r;let ip=Math.floor(pos);const fr=pos-ip;ip=((ip%L)+L)%L;const i2=(ip+1)%L,s=(this.b[ip]*(1-fr)+this.b[i2]*fr)*win*g.g;
+    out[0][i]+=s*g.l;if(out[1])out[1][i]+=s*g.rr;g.a++}
+   if(dead)this.g.splice(k,1)}
+  return true}}
+registerProcessor("mem",Mem);
+class Shim extends AudioWorkletProcessor{
+ constructor(){super();this.W=Math.floor(sampleRate*.08);this.L=this.W*4;this.bl=new Float32Array(this.L);this.br=new Float32Array(this.L);this.w=0;this.ph=0}
+ tap(buf,p){const L=this.L,d=this.W*(1-p)+1,rp=this.w-d,ip=Math.floor(rp),fr=rp-ip,i1=((ip%L)+L)%L,i2=(i1+1)%L,wn=.5-.5*Math.cos(6.2831853*p);return(buf[i1]*(1-fr)+buf[i2]*fr)*wn}
+ process(inputs,outputs){const inp=inputs[0],out=outputs[0],n=out[0].length,W=this.W,L=this.L,a=inp&&inp[0],b=(inp&&inp[1])||a;
+  for(let i=0;i<n;i++){this.bl[this.w]=a?a[i]:0;this.br[this.w]=b?b[i]:0;this.ph+=1/W;if(this.ph>=1)this.ph-=1;const p2=this.ph+.5>=1?this.ph-.5:this.ph+.5;
+   out[0][i]=this.tap(this.bl,this.ph)+this.tap(this.bl,p2);if(out[1])out[1][i]=this.tap(this.br,this.ph)+this.tap(this.br,p2);this.w=(this.w+1)%L}
+  return true}}
+registerProcessor("shim",Shim);`;
+async function wkInit(){try{try{await ac.audioWorklet.addModule(URL.createObjectURL(new Blob([WK],{type:"application/javascript"})))}catch(e1){await ac.audioWorklet.addModule("data:application/javascript;base64,"+btoa(WK))}
+  N.memN=new AudioWorkletNode(ac,"mem",{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[2]});N.pres.connect(N.memN);N.memN.connect(N.lsg);
+  N.shN=new AudioWorkletNode(ac,"shim",{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[2]});N.rout.connect(N.shN);N.shN.connect(N.shG);
+  wkPush();ev("memory + shimmer ready")}catch(e){$("wiz").textContent="worklet: "+String(e&&e.message||e).slice(0,90)}}
+function wkPush(){if(N.memN)try{N.memN.port.postMessage({mem:V.smr,den:V.den,bri:V.bri,dark:V.dark,cha:V.cha})}catch(e){}
+ if(N.lsg)N.lsg.gain.setTargetAtTime(N.memN&&modMode?.9:0,ac.currentTime,.4);if(N.shG)N.shG.gain.setTargetAtTime(N.shN&&modMode?.1+.3*V.rvm*(1-.4*V.dark):0,ac.currentTime,.4)}
+function modUI(){const b=$("bv");b.textContent="VOICES: "+(modMode?"MODERN":"PLAIN");b.classList.toggle("on",modMode)}
+$("bv").onclick=()=>{modMode=!modMode;try{localStorage.setItem("eng_mod",modMode?"1":"0")}catch(e){}modUI();wkPush();ev(modMode?"voices: modern":"voices: plain")};modUI();
 
 // ---------- colour theme (logo stays oatmeal) ----------
 const TH={lime:["#3dff6c","61,255,108"],plum:["#b86bff","184,107,255"],banana:["#ffe135","255,225,53"],cherry:["#ff3b50","255,59,80"]};
@@ -183,244 +252,6 @@ function theme(n){if(!TH[n])n="lime";const r=document.documentElement.style;r.se
  document.querySelectorAll("#th button").forEach(b=>b.classList.toggle("on",b.dataset.t===n));try{localStorage.setItem("eng_theme",n)}catch(e){}}
 document.querySelectorAll("#th button").forEach(b=>b.onclick=()=>theme(b.dataset.t));
 {let t="lime";try{t=localStorage.getItem("eng_theme")||"lime"}catch(e){}theme(t)}
-
-// ---------- WebChucK choir (FMVoices) + FM bells + banded-waveguide bowls + LiSa memory; no wind instruments. ----------
-// The ChucK program is built from sections. If a full version fails to compile, smaller ones are tried, and the built-in synth voices cover anything missing.
-const CKS={head:String.raw`// RISPPP choir: FMVoices vowel choir, FM bells, banded-waveguide bowls, and LiSa memory. No wind instruments.
-global float dark; global float den; global float bri; global float mot; global float cha; global float rootHz; global float mem;
-0.35 => dark; 0.45 => den; 0.45 => bri; 0.35 => mot; 0.35 => cha; 55.0 => rootHz; 0.35 => mem;
-Gain bus;
-int active;
-[1.0,2.0,2.0,3.0] @=> float OCT_H[];
-[1.0,1.0,2.0,2.0] @=> float OCT_M[];
-[0.0,0.0,5.0,7.0,9.0,2.0,-3.0] @=> float OFS_L[];
-[0.0,1.0,6.0,3.0,8.0,11.0,-2.0] @=> float OFS_D[];
-[7.0,12.0,4.0,9.0,16.0,14.0,19.0,-5.0,-12.0] @=> float CONS[];
-[1.0,1.0,2.0,6.0,11.0,13.0,0.5,1.5,-1.0,-2.0,10.0] @=> float DISS[];
-[1.0,2.0,0.5,1.5,1.0,0.75,1.3333,1.0] @=> float R_LIGHT[];
-[1.0,0.5,-1.0,0.7071,1.0595,0.25,-0.5,1.4142,-0.7937,1.0] @=> float R_DARK[];
-fun float pick(float a[]) { return a[Math.random2(0, a.size()-1)]; }
-fun float expo(float rate) { return -Math.log(1.0 - Math.randomf()) / rate; }
-fun float hz(float semis) { return rootHz * Math.pow(2.0, semis / 12.0); }
-fun float octave() {
-    if (bri > 0.6) return pick(OCT_H);
-    return pick(OCT_M);
-}
-fun float noteSemis() {
-    float st;
-    if (Math.randomf() < dark) { pick(DISS) => st; } else { pick(CONS) => st; }
-    return octave() * 12.0 + 12.0 + st;
-}
-`,
- choir:[String.raw`
-fun void choirVoice(float f, float len, float att, float gl, float wait, float ph) {
-    wait::second => now;
-    active++;
-    FMVoices v => ADSR e => Pan2 p => dac;
-    e => bus;
-    Math.random2f(-0.8, 0.8) => p.pan;
-    0.5 => p.gain;
-    e.set(att::second, 0.5::second, 1.0, 4::second);
-    f => v.freq;
-    0.3 + 0.4 * Math.randomf() => v.spectralTilt;
-    0.1 + 0.2 * Math.randomf() => v.lfoDepth;
-    v.noteOn(0.6);
-    e.keyOn();
-    now => time t0;
-    len::second => dur d;
-    while (now - t0 < d) {
-        (now - t0) / second => float el;
-        Math.sin(ph + el * 0.35) * 0.5 + 0.5 => float vw;
-        vw => v.vowel;
-        if (gl != 0.0) { f * Math.pow(2.0, gl * (el / (d / second)) / 12.0) => v.freq; }
-        60::ms => now;
-    }
-    v.noteOff(0.5);
-    e.keyOff();
-    4::second => now;
-    v =< e;
-    e =< p;
-    p =< dac;
-    e =< bus;
-    active--;
-}
-
-fun void chord() {
-    if (active > 14) return;
-    (Math.randomf() * (1.0 + den * 3.0)) $ int => int extra;
-    3 + extra => int n;
-    float ofs;
-    if (dark > 0.5) { pick(OFS_D) => ofs; } else { pick(OFS_L) => ofs; }
-    (octave() * 12.0 + 12.0 + ofs) => float baseSemis;
-    10.0 + Math.randomf() * 20.0 => float len;
-    4.0 + Math.randomf() * 5.0 * (1.3 - mot) => float att;
-    for (0 => int k; k < n; k++) {
-        0.0 => float st;
-        if (k > 0) {
-            if (Math.randomf() < dark) { pick(DISS) => st; } else { pick(CONS) => st; }
-        }
-        hz(baseSemis + st) * (1.0 + (Math.randomf() - 0.5) * (0.006 + 0.03 * dark)) => float f;
-        0.0 => float gl;
-        if (Math.randomf() < dark * 0.5) {
-            (0.5 + Math.randomf() * 2.5) => gl;
-            if (Math.randomf() < 0.5) { -gl => gl; }
-        }
-        spork ~ choirVoice(f, len * (0.7 + Math.randomf() * 0.6), att, gl, Math.randomf() * 3.0, Math.randomf() * 6.28);
-    }
-}
-
-fun void chordLoop() {
-    while (true) {
-        expo((0.04 + 0.16 * den) * (0.5 + 0.5 * mot)) => float w;
-        w::second => now;
-        chord();
-    }
-}
-`,"spork ~ chordLoop();\n"],
- bell:[String.raw`
-fun void bellVoice(float f, float wait) {
-    wait::second => now;
-    TubeBell tb => Pan2 p => dac;
-    tb => bus;
-    Math.random2f(-0.8, 0.8) => p.pan;
-    0.4 => p.gain;
-    f => tb.freq;
-    tb.noteOn(0.4 + 0.4 * Math.randomf());
-    6::second => now;
-    tb.noteOff(0.5);
-    2::second => now;
-    tb =< p;
-    p =< dac;
-    tb =< bus;
-}
-
-fun void bellLoop() {
-    while (true) {
-        expo(0.02 + 0.1 * den * (0.4 + 0.6 * cha)) => float w;
-        w::second => now;
-        hz(noteSemis()) => float f;
-        if (dark > 0.4 && Math.randomf() < dark * 0.5) {
-            3 + Math.random2(0, 2) => int n;
-            for (0 => int i; i < n; i++) {
-                spork ~ bellVoice(f * Math.pow(2.0, pick(DISS) / 12.0), i * (0.05 + Math.randomf() * 0.2));
-            }
-        } else {
-            spork ~ bellVoice(f, 0.0);
-        }
-    }
-}
-`,"spork ~ bellLoop();\n"],
- bowl:[String.raw`
-fun void bowlVoice(float f, float len) {
-    BandedWG bw => Pan2 p => dac;
-    bw => bus;
-    Math.random2f(-0.7, 0.7) => p.pan;
-    0.4 => p.gain;
-    if (Math.randomf() < dark) { bw.preset(Math.random2(0, 1) * 3); } else { bw.preset(Math.random2(1, 2)); }
-    f => bw.freq;
-    0.4 => bw.bowPressure;
-    bw.startBowing(0.3);
-    len::second => now;
-    bw.stopBowing(0.5);
-    4::second => now;
-    bw =< p;
-    p =< dac;
-    bw =< bus;
-}
-
-fun void bowlLoop() {
-    while (true) {
-        expo(0.015 + 0.045 * (1.0 - dark * 0.5)) => float w;
-        w::second => now;
-        spork ~ bowlVoice(hz(noteSemis()), 6.0 + Math.randomf() * 8.0);
-    }
-}
-`,"spork ~ bowlLoop();\n"],
- mem:[String.raw`
-LiSa a => Pan2 pa => dac;
-LiSa b => Pan2 pb => dac;
-bus => a;
-bus => b;
--0.7 => pa.pan;
-0.7 => pb.pan;
-
-fun void setup(LiSa l, float secs) {
-    l.duration(secs::second);
-    l.maxVoices(24);
-    l.recRamp(20::ms);
-    l.clear();
-    l.record(1);
-    l.loopRec(1);
-}
-
-fun void grain(LiSa l, dur pos, dur glen, float rate, float g) {
-    l.getVoice() => int v;
-    if (v < 0) return;
-    l.rate(v, rate);
-    l.voiceGain(v, g);
-    l.playPos(v, pos);
-    glen * 0.4 => dur ru;
-    glen * 0.4 => dur rd;
-    l.rampUp(v, ru);
-    glen - ru - rd => now;
-    l.rampDown(v, rd);
-    rd => now;
-}
-
-fun void player(LiSa l, float len) {
-    0.0 => float frozenUntil;
-    0.0 => float frozenLag;
-    while (true) {
-        Math.random2f(0.5, 1.5) * (0.5 - 0.42 * den) => float w;
-        w::second => now;
-        mem => float m;
-        if (m < 0.02) continue;
-        now / second => float t;
-        if (t > frozenUntil && Math.randomf() < cha * 0.04) {
-            t + Math.random2f(3.0, 7.0) => frozenUntil;
-            Math.random2f(0.3, 1.0) * len => frozenLag;
-        }
-        0.06 + (1.0 - bri) * 0.5 + Math.randomf() * 0.25 => float gs;
-        float r;
-        if (Math.randomf() < dark) { pick(R_DARK) => r; } else { pick(R_LIGHT) => r; }
-        float lag;
-        if (t < frozenUntil) { frozenLag + Math.random2f(-0.03, 0.03) => lag; }
-        else { Math.random2f(0.1, 1.0) * len => lag; }
-        (l.recPos() / second) - lag => float p;
-        if (p < 0.0) { p + len => p; }
-        m * 0.5 => float g;
-        if (Math.randomf() < cha * 0.35) {
-            2 + Math.random2(0, 5) => int n;
-            0.05 + Math.randomf() * 0.1 => float sl;
-            for (0 => int i; i < n; i++) {
-                spork ~ grain(l, p::second, sl::second, r, g);
-                (sl * 0.8)::second => now;
-            }
-        } else {
-            spork ~ grain(l, p::second, gs::second, r, g);
-        }
-    }
-}
-`,"setup(a, 14.0);\nsetup(b, 23.0);\nspork ~ player(a, 14.0);\nspork ~ player(b, 23.0);\n"]};
-const CKLADDER=[["choir","bell","bowl","mem"],["choir","bell","mem"],["choir","bowl","mem"],["choir","mem"],["choir","bell","bowl"],["choir"]];
-const ckProg=f=>CKS.head+f.map(k=>CKS[k][0]).join("")+f.map(k=>CKS[k][1]).join("")+"while (true) { 1::second => now; }\n";
-let CK=null,ckState="idle",useCk=true,ckFeat=[];
-const ckOn=()=>useCk&&ckState==="ready";
-const ckHas=k=>ckOn()&&ckFeat.indexOf(k)>=0;
-function ckUI(){const b=$("bv");if(!b)return;b.textContent=ckState==="loading"?"VOICES: LOADING...":ckState==="failed"?"CHUCK FAILED (tap: retry)":ckOn()?"VOICES: CHUCK":"VOICES: SYNTH";b.classList.toggle("on",ckOn())}
-function ckPush(){if(ckState==="ready"&&CK){try{["dark","den","bri","mot","cha"].forEach(k=>CK.setFloat(k,V[k]));CK.setFloat("rootHz",rootHz());CK.setFloat("mem",V.smr)}catch(e){}}
- if(N.ckg)N.ckg.gain.setTargetAtTime(ckOn()?.6:0,ac.currentTime,.4)}
-async function ckInit(){if(ckState==="loading"||ckState==="ready")return;ckState="loading";ckUI();const msg=[];
- try{const mod=await import("https://cdn.jsdelivr.net/npm/webchuck/+esm");CK=await mod.Chuck.init([],ac);
-  try{CK.chuckPrint=m=>{msg.push(String(m));$("wiz").textContent="chuck: "+String(m).slice(0,70)}}catch(e){}
-  CK.connect(N.ckg);let ok=null;
-  for(const f of CKLADDER){let id=0;try{id=await CK.runCode(ckProg(f))}catch(e){msg.push(String(e&&e.message||e))}if(id){ok=f;break}}
-  if(!ok)throw new Error("ChucK code did not compile: "+msg.slice(-2).join(" | "));
-  ckFeat=ok;await new Promise(r=>setTimeout(r,300));ckState="ready";ckPush();ev("ChucK: "+ok.join(" + "));
-  $("wiz").textContent=ok.length<4?"chuck loaded: "+ok.join(", ")+" (others failed to compile)":"chuck: choir, bells, bowls, memory"}
- catch(e){ckState="failed";CK=null;$("wiz").textContent=String(e&&e.message||e).slice(0,110);try{console.error(e)}catch(_){}}
- ckUI()}
-$("bv").onclick=()=>{if(ckState==="failed"){ckInit();return}if(ckState==="ready"){useCk=!useCk;ckUI();ckPush();ev(useCk?"voices: ChucK":"voices: synth")}};
 
 // ---------- MIDI: learn any knob; mapping is remembered ----------
 let MAP={};try{MAP=JSON.parse(localStorage.getItem("eng_map")||"{}")}catch(e){}
@@ -449,7 +280,7 @@ function btn(){$("bf").classList.toggle("on",forceP==="fore");$("bb").classList.
 $("go").onclick=()=>{ac=new AudioContext();ac.resume();ac.onstatechange=()=>{if(ac.state!=="running")ac.resume()};
  an=ac.createAnalyser();an.fftSize=256;build();const md=ac.createMediaStreamDestination(),fbk=()=>{try{an.connect(ac.destination)}catch(e){}};an.connect(md);
  try{const o=document.createElement("audio");o.setAttribute("playsinline","");o.srcObject=md.stream;document.body.appendChild(o);N.el=o;const pr=o.play();if(pr)pr.catch(fbk)}catch(e){fbk()}
- $("gate").style.display="none";$("app").style.display="flex";run=true;buildUI();showMap();status2();btn();ckInit();
+ $("gate").style.display="none";$("app").style.display="flex";run=true;buildUI();showMap();status2();btn();wkInit();
  if(navigator.wakeLock)navigator.wakeLock.request("screen").catch(()=>{});
  {const n=ac.currentTime;cur={ch:n,pz:n+3,hm:n+8,cr:n,bu:n+2,dr:n+5};}plan(ac.currentTime+6);
  setInterval(()=>{plan(ac.currentTime+5)},700);{let lw=performance.now()/1000;setInterval(()=>{const n=performance.now()/1000;walk(n,n-lw);lw=n;ctl();status()},250)};
