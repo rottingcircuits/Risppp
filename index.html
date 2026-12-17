@@ -110,10 +110,11 @@ function fx(q){N.inp=N.pres;
  N.lp.connect(N.cl);N.lp.connect(N.ws);N.ws.connect(N.gr);N.cl.connect(N.mix);N.gr.connect(N.mix);
  N.dL=ac.createDelay(4);N.dR=ac.createDelay(4);N.dL.delayTime.value=N.dR.delayTime.value=.3;N.fL=q("Gain");N.fR=q("Gain");N.lpL=q("BiquadFilter",{type:"lowpass"});N.lpR=q("BiquadFilter",{type:"lowpass"});N.lpL.frequency.value=N.lpR.frequency.value=2600;
  N.mg=q("ChannelMerger");N.dw=q("Gain");N.mix.connect(N.dL);N.mix.connect(N.dR);
- N.dL.connect(N.lpL);N.lpL.connect(N.fL);N.fL.connect(N.dR);N.dR.connect(N.lpR);N.lpR.connect(N.fR);N.fR.connect(N.dL);N.lpL.connect(N.mg,0,0);N.lpR.connect(N.mg,0,1);N.mg.connect(N.dw);
+ N.hpL=q("BiquadFilter",{type:"highpass"});N.hpR=q("BiquadFilter",{type:"highpass"});N.hpL.frequency.value=N.hpR.frequency.value=160;N.sat=new Float32Array(1024);for(let i=0;i<1024;i++){const x=i/511.5-1;N.sat[i]=Math.tanh(x*1.5)/Math.tanh(1.5)}N.wsL=q("WaveShaper");N.wsR=q("WaveShaper");N.wsL.curve=N.wsR.curve=N.sat;
+ N.dL.connect(N.lpL);N.lpL.connect(N.hpL);N.hpL.connect(N.wsL);N.wsL.connect(N.fL);N.fL.connect(N.dR);N.dR.connect(N.lpR);N.lpR.connect(N.hpR);N.hpR.connect(N.wsR);N.wsR.connect(N.fR);N.fR.connect(N.dL);N.lpL.connect(N.mg,0,0);N.lpR.connect(N.mg,0,1);N.mg.connect(N.dw);
  N.cS=q("Convolver");N.cS.buffer=ir(3.2);N.cL=q("Convolver");N.cL.buffer=ir(13);N.sS=q("Gain");N.sL=q("Gain");N.rs=q("Gain");N.rout=q("Gain");
  N.mix.connect(N.rs);N.dw.connect(N.rs);N.rs.connect(N.sS);N.rs.connect(N.sL);N.sS.connect(N.cS);N.sL.connect(N.cL);N.cS.connect(N.rout);N.cL.connect(N.rout);
- N.out=q("Gain");N.comp=q("DynamicsCompressor");N.comp.threshold.value=-14;N.comp.knee.value=12;N.comp.ratio.value=4;
+ N.out=q("Gain");N.comp=q("DynamicsCompressor");N.comp.threshold.value=-14;N.comp.knee.value=18;N.comp.ratio.value=3;N.comp.attack.value=.03;N.comp.release.value=.7;
  N.mix.connect(N.out);N.dw.connect(N.out);N.rout.connect(N.out);N.out.connect(N.comp);
  N.lim=q("DynamicsCompressor");N.lim.threshold.value=-6;N.lim.knee.value=0;N.lim.ratio.value=20;N.lim.attack.value=.003;N.lim.release.value=.15;
  N.sc=q("WaveShaper");const sc=new Float32Array(2048);for(let i=0;i<2048;i++){const x=i/1023.5-1;sc[i]=Math.tanh(x*1.1)/Math.tanh(1.1)*.95}N.sc.curve=sc;
@@ -133,9 +134,9 @@ function ctl(){if(!ac||!N.inp)return;const t=ac.currentTime,s=V.smr,T=(p,v,tc=.0
  
  T(N.hissG.gain,(.008+.07*V.cha)*(1.3-.7*eff.tang),.5);T(N.stat.gain,1);
  // output section (as in the controller)
- T(N.sh.gain,(V.low-.5)*24);T(N.lp.frequency,Math.max(120,150*Math.pow(80,V.flt)*(1-.5*s)));T(N.lg.gain,s*250);
+ T(N.sh.gain,V.low<.5?(V.low-.5)*24:(V.low-.5)*12);T(N.lp.frequency,Math.max(120,150*Math.pow(80,V.flt)*(1-.5*s)));T(N.lg.gain,s*250);
  T(N.cl.gain,1-V.drv*.8);T(N.gr.gain,V.drv*.8);
- const dt=.08+V.dlt*V.dlt*1.6;T(N.dL.delayTime,dt,.25);T(N.dR.delayTime,dt*1.37,.25);const fb=Math.min(.92,.12+V.dlf*.7+.2*s);T(N.fL.gain,fb);T(N.fR.gain,fb);T(N.dw.gain,V.dlm*1.1+s*.25);
+ const dt=.08+V.dlt*V.dlt*1.6;T(N.dL.delayTime,dt,.25);T(N.dR.delayTime,dt*1.37,.25);const fb=Math.min(.8,.12+V.dlf*.62+.15*s);T(N.fL.gain,fb);T(N.fR.gain,fb);T(N.dw.gain,V.dlm*1.1+s*.25);
  T(N.rs.gain,V.rvm*1.3+s*.5);T(N.sS.gain,Math.cos(V.rvt*Math.PI/2));T(N.sL.gain,Math.sin(V.rvt*Math.PI/2));T(N.rout.gain,1);T(N.out.gain,V.vol*V.vol*.9);wkPush()}
 function status(){$("mt").style.width=(eff.tang*100)+"%";$("mtx").textContent="clear "+Math.round(eff.tang*100)+"%";$("mdr").textContent=(eff.drift>=0?"+":"")+Math.round(eff.drift*100)+" drift";
  $("mp").style.width=(eff.pres*100)+"%";$("mpx").textContent="presence "+Math.round(eff.pres*100)+"%";$("mpm").textContent=forceP?forceP.toUpperCase():auto.swell?"auto swell":"held"}
