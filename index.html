@@ -58,7 +58,7 @@ body{font:400 1.9vh/1.3 Menlo,"SF Mono","Courier New",monospace}
   <div class="box" style="flex:1.4"><label>NOW</label><div id="ev"></div></div>
  </div>
  <div id="grid"></div>
- <div id="foot"><button id="bf">FORE</button><button id="bb">BACK</button><button id="bs" class="on">AUTO SWELL</button><button id="bd" class="on">AUTO DRIFT</button><button id="br1">ROOT -</button><button id="br2">ROOT +</button><button id="bz">FREEZE</button><button id="bv">VOICES</button><button id="lall">LEARN ALL</button><button id="rmap">CLEAR MAP</button><span id="wiz"></span><span class="s" id="ms">MIDI: -</span></div>
+ <div id="foot"><button id="bf">FORE</button><button id="bb">BACK</button><button id="bs" class="on">AUTO SWELL</button><button id="bd" class="on">AUTO DRIFT</button><button id="br1">ROOT -</button><button id="br2">ROOT +</button><button id="bso">SOFT</button><button id="bz">FREEZE</button><button id="bv">VOICES</button><button id="lall">LEARN ALL</button><button id="rmap">CLEAR MAP</button><span id="wiz"></span><span class="s" id="ms">MIDI: -</span></div>
 </div>
 <script>
 const $=i=>document.getElementById(i),R=Math.random,pick=a=>a[R()*a.length|0],cl=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
@@ -92,7 +92,7 @@ function setV(id,v){v=cl(v);if(V[id]===v)return;V[id]=v;show(id);persist();ctl()
 const NOTE=n=>["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"][((Math.round(n)%12)+12)%12];
 const rootHz=()=>55*Math.pow(2,root/12);
 let log=[];function ev(t){log.unshift(t);log=log.slice(0,3);$("ev").innerHTML=log.map(x=>"<div>"+x+"</div>").join("")}
-function ir(sec){const sr=ac.sampleRate,len=Math.floor(sr*sec),b=ac.createBuffer(2,len,sr);for(let c=0;c<2;c++){const a=b.getChannelData(c);let l=0;for(let i=0;i<len;i++){const t=i/len;l+=((R()*2-1)*Math.pow(1-t,2.4)-l)*Math.max(.05,.5-.45*t);a[i]=l*(i<sr*.02?i/(sr*.02):1)}}return b}
+function ir(sec){const sr=ac.sampleRate,len=Math.floor(sr*sec),b=ac.createBuffer(2,len,sr);for(let c=0;c<2;c++){const a=b.getChannelData(c);let l=0;for(let i=0;i<len;i++){const t=i/len;l+=((R()*2-1)*Math.pow(1-t,2.4)-l)*Math.max(.04,.36-.32*t);a[i]=l*(i<sr*.03?0:(i<sr*.07?(i-sr*.03)/(sr*.04):1))}}return b}
 let NB;
 function build(){const q=(t,p)=>{const n=ac["create"+t]();if(p)Object.assign(n,p);return n},sr=ac.sampleRate;
  NB=ac.createBuffer(1,sr*4,sr);{const d=NB.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=R()*2-1}
@@ -105,9 +105,9 @@ function build(){const q=(t,p)=>{const n=ac["create"+t]();if(p)Object.assign(n,p
 function fx(q){N.inp=N.pres;
  N.sh=q("BiquadFilter",{type:"lowshelf"});N.sh.frequency.value=180;N.lp=q("BiquadFilter",{type:"lowpass"});N.lp.Q.value=.6;
  N.lfo=q("Oscillator");N.lg=q("Gain");N.lfo.frequency.value=.05;N.lfo.connect(N.lg);N.lg.connect(N.lp.detune);N.lfo.start();
- N.hp=q("BiquadFilter",{type:"highpass"});N.hp.frequency.value=100;N.hp.Q.value=.6;N.inp.connect(N.hp);N.hp.connect(N.sh);N.sh.connect(N.lp);
+ N.hp=q("BiquadFilter",{type:"highpass"});N.hp.frequency.value=100;N.hp.Q.value=.6;N.inp.connect(N.hp);N.hp.connect(N.sh);N.warm=q("BiquadFilter",{type:"peaking"});N.warm.frequency.value=250;N.warm.Q.value=.7;N.hs=q("BiquadFilter",{type:"highshelf"});N.hs.frequency.value=3500;N.lp2=q("BiquadFilter",{type:"lowpass"});N.lp2.Q.value=.5;N.lp2.frequency.value=20000;N.sh.connect(N.warm);N.warm.connect(N.hs);N.hs.connect(N.lp);
  N.cl=q("Gain");N.ws=q("WaveShaper");const cv=new Float32Array(2048);for(let i=0;i<2048;i++){const x=i/1023.5-1;cv[i]=Math.tanh(x*4)/Math.tanh(4)}N.ws.curve=cv;N.gr=q("Gain");N.mix=q("Gain");
- N.lp.connect(N.cl);N.lp.connect(N.ws);N.ws.connect(N.gr);N.cl.connect(N.mix);N.gr.connect(N.mix);
+ N.lp.connect(N.lp2);N.lp2.connect(N.cl);N.lp2.connect(N.ws);N.ws.connect(N.gr);N.cl.connect(N.mix);N.gr.connect(N.mix);
  N.dL=ac.createDelay(4);N.dR=ac.createDelay(4);N.dL.delayTime.value=N.dR.delayTime.value=.3;N.fL=q("Gain");N.fR=q("Gain");N.lpL=q("BiquadFilter",{type:"lowpass"});N.lpR=q("BiquadFilter",{type:"lowpass"});N.lpL.frequency.value=N.lpR.frequency.value=2600;
  N.mg=q("ChannelMerger");N.dw=q("Gain");N.mix.connect(N.dL);N.mix.connect(N.dR);
  N.hpL=q("BiquadFilter",{type:"highpass"});N.hpR=q("BiquadFilter",{type:"highpass"});N.hpL.frequency.value=N.hpR.frequency.value=160;N.sat=new Float32Array(1024);for(let i=0;i<1024;i++){const x=i/511.5-1;N.sat[i]=Math.tanh(x*1.5)/Math.tanh(1.5)}N.wsL=q("WaveShaper");N.wsR=q("WaveShaper");N.wsL.curve=N.wsR.curve=N.sat;
@@ -129,13 +129,13 @@ let eff={tang:.4,pres:1,drift:0};
 function ctl(){if(!ac||!N.inp)return;const t=ac.currentTime,s=V.smr,T=(p,v,tc=.08)=>p.setTargetAtTime(v,t,tc);
  eff.drift=W.d;eff.tang=cl(V.tang+.6*W.d);eff.pres=forceP==="fore"?1:forceP==="back"?.28:W.p;
  T(N.pres.gain,.3+.7*eff.pres,forceP?3:6);
- const o=cl(eff.tang*.6+eff.pres*.25+V.bri*.15);T(N.bury.frequency,200*Math.pow(20,o)*(1-.25*V.dark),3);
+ const o=cl(eff.tang*.6+eff.pres*.25+V.bri*.15);T(N.bury.frequency,200*Math.pow(20,o)*(1-.25*V.dark)*(1-.2*SF()),3);
  T(N.wnd.gain,.35+.6*V.den);T(N.brs.gain,.2+.7*V.dark);T(N.str.gain,1);T(N.plk.gain,.8);
  
  T(N.hissG.gain,(.008+.07*V.cha)*(1.3-.7*eff.tang),.5);T(N.stat.gain,1);
  // output section (as in the controller)
- T(N.sh.gain,V.low<.5?(V.low-.5)*24:(V.low-.5)*12);T(N.lp.frequency,Math.max(120,150*Math.pow(80,V.flt)*(1-.5*s)));T(N.lg.gain,s*250);
- T(N.cl.gain,1-V.drv*.8);T(N.gr.gain,V.drv*.8);
+ T(N.sh.gain,V.low<.5?(V.low-.5)*24:(V.low-.5)*12);{const fq=Math.max(120,150*Math.pow(80,V.flt)*(1-.5*s))*(1-.3*SF());T(N.lp.frequency,fq);T(N.lp2.frequency,soft>0?fq*1.1:20000);T(N.hs.gain,-7*SF());T(N.warm.gain,1.5+3.5*SF()+(V.low-.5)*3)}T(N.lg.gain,s*250);
+ T(N.cl.gain,1-V.drv*.8-.12*SF());T(N.gr.gain,V.drv*.8+.12*SF());
  const dt=.08+V.dlt*V.dlt*1.6;T(N.dL.delayTime,dt,.25);T(N.dR.delayTime,dt*1.37,.25);const fb=Math.min(.8,.12+V.dlf*.62+.15*s);T(N.fL.gain,fb);T(N.fR.gain,fb);T(N.dw.gain,V.dlm*1.1+s*.25);
  T(N.rs.gain,V.rvm*1.3+s*.5);T(N.sS.gain,Math.cos(V.rvt*Math.PI/2));T(N.sL.gain,Math.sin(V.rvt*Math.PI/2));T(N.rout.gain,1);T(N.out.gain,V.vol*V.vol*.9);wkPush()}
 function status(){$("mt").style.width=(eff.tang*100)+"%";$("mtx").textContent="clear "+Math.round(eff.tang*100)+"%";$("mdr").textContent=(eff.drift>=0?"+":"")+Math.round(eff.drift*100)+" drift";
@@ -178,32 +178,38 @@ function plan(upto){const now=ac.currentTime||0,at=x=>Math.max(x,now);
  while(cur.dr<upto){cur.dr+=exp(.004+.05*V.cha);if(V.cha>.25){const t=at(cur.dr);N.duck.gain.setTargetAtTime(.12,t,.01);N.duck.gain.setTargetAtTime(1,t+.08+R()*.4,.05);ev("dropout")}}}
 
 // ---------- MODERN voices: steady pitch (no vibrato, no glides), evolving wavetable pads with filtered-noise air, FM glass bells, a granular memory of the page's own sound, and a shimmer reverb ----------
+let soft=1;try{const v=localStorage.getItem("eng_soft");if(v!==null)soft=Math.max(0,Math.min(2,+v||0))}catch(e){}
+const SF=()=>soft/2;
 let modMode=true;try{modMode=localStorage.getItem("eng_mod")!=="0"}catch(e){}
-let WT=[];
-function buildWT(){WT=[];for(let k=0;k<28;k++){const nh=56,re=new Float32Array(nh+1),im=new Float32Array(nh+1),al=.55+R()*1.1,h0=2+R()*12,hw=1+R()*3,h1=3+R()*20,jag=R()*.8;
+let WT=[],WTS=[];
+function mkWave(nh,al){const re=new Float32Array(nh+1),im=new Float32Array(nh+1),h0=2+R()*12,hw=1+R()*3,h1=3+R()*20,jag=R()*.8;
  for(let h=1;h<=nh;h++){let a=1/Math.pow(h,al);a*=1+1.6*Math.exp(-Math.pow((h-h0)/hw,2))+Math.exp(-Math.pow((h-h1)/2,2));a*=1+jag*(R()*2-1);const ph=R()*TAU;re[h]=a*Math.cos(ph);im[h]=a*Math.sin(ph)}
- WT.push(ac.createPeriodicWave(re,im))}}
-// pad: two or three detuned layers, each crossfading between two random digital wavetables over its life; cutoff follows a random walk (no periodic sweep); a band of noise adds air
-function modVoice(t,f,dur,att,kind){const q=n=>ac["create"+n](),dk=V.dark,end=t+dur+att+3.5,g=q("Gain"),lp=q("BiquadFilter"),hp=q("BiquadFilter");
- hp.type="highpass";hp.frequency.value=Math.max(90,f*.45);hp.Q.value=.4;lp.type="lowpass";lp.Q.value=.7+2*dk*R();
- const open=Math.min(10000,f*(2.5+9*V.bri)*(kind==="brs"?.7:1)*(1-.35*dk)),shut=Math.max(250,f*1.2);
+ return ac.createPeriodicWave(re,im)}
+function buildWT(){WT=[];WTS=[];for(let k=0;k<28;k++){WT.push(mkWave(56,.55+R()*1.1));WTS.push(mkWave(22,1.3+R()*.9))}}
+// pad: two or three detuned layers (each crossfading between two wavetables), an octave-down warm layer, random-walk filter, noise air; S-curve swells and releases
+function modVoice(t,f,dur,att0,kind){const q=n=>ac["create"+n](),dk=V.dark,sf=SF(),att=att0*(1+.6*sf),tH=t+Math.max(dur,att+.05),rel=att*.8+3,end=tH+rel+.3,g=q("Gain"),lp=q("BiquadFilter"),hp=q("BiquadFilter");
+ g.gain.value=0;hp.type="highpass";hp.frequency.value=Math.max(90,f*.45);hp.Q.value=.4;lp.type="lowpass";lp.Q.value=Math.max(.5,(.7+2*dk*R())*(1-.7*sf));
+ const open=Math.min(10000,f*(2.5+9*V.bri)*(kind==="brs"?.7:1)*(1-.35*dk)*(1-.25*sf)),shut=Math.max(250,f*1.2);
  lp.frequency.setValueAtTime(shut,t);const steps=3+(R()*3|0),ts=Array.from({length:steps},()=>t+att*.4+R()*(dur+att*.5)).sort((a,b)=>a-b);
  ts.forEach(x=>lp.frequency.exponentialRampToValueAtTime(Math.max(shut,open*(.35+.65*R())),Math.min(x,end-1.5)));lp.frequency.exponentialRampToValueAtTime(shut*1.2,end);
- const layers=kind==="str"?3:2;
+ const bank=()=>sf>=.99?WTS:sf>0?(R()<.5?WTS:WT):WT,layers=kind==="str"?3:2;
  for(let l=0;l<layers;l++){const dt=(l-(layers-1)/2)*(4+8*dk)*(.6+.8*R()),ga=q("Gain"),gb=q("Gain"),a0=R()<.5?1:0;
   ga.gain.setValueAtTime(a0,t);ga.gain.linearRampToValueAtTime(1-a0,end-2);gb.gain.setValueAtTime(1-a0,t);gb.gain.linearRampToValueAtTime(a0,end-2);
-  [[ga,pick(WT)],[gb,pick(WT)]].forEach(([gg,w])=>{const o=q("Oscillator");o.setPeriodicWave(w);o.frequency.value=f;o.detune.value=dt;const lg=q("Gain");lg.gain.value=.55/layers;o.connect(gg);gg.connect(lg);lg.connect(hp);o.start(t);o.stop(end+.2)})}
- const ns=q("BufferSource"),nb=q("BiquadFilter"),ng=q("Gain");ns.buffer=NB;ns.loop=true;nb.type="bandpass";nb.frequency.value=f*pick([2,3,4,6]);nb.Q.value=10+R()*15;ng.gain.value=.5*(kind==="wnd"?1.5:1)*(.5+.5*V.cha);ns.connect(nb);nb.connect(ng);ng.connect(lp);ns.start(t,R()*3);ns.stop(end+.2);
+  [[ga,pick(bank())],[gb,pick(bank())]].forEach(([gg,w])=>{const o=q("Oscillator");o.setPeriodicWave(w);o.frequency.value=f;o.detune.value=dt;const lg=q("Gain");lg.gain.value=.55/layers;o.connect(gg);gg.connect(lg);lg.connect(hp);o.start(t);o.stop(end+.2)})}
+ // warmth and depth: a soft octave-down layer (kept above the hum range), level follows LOW
+ if(f/2>=100){const so=q("Oscillator"),sg=q("Gain");so.setPeriodicWave(pick(WTS));so.frequency.value=f/2;so.detune.value=(R()-.5)*8;sg.gain.value=(.12+.35*V.low)*(1+.5*sf);so.connect(sg);sg.connect(lp);so.start(t);so.stop(end+.2)}
+ const ns=q("BufferSource"),nb=q("BiquadFilter"),ng=q("Gain");ns.buffer=NB;ns.loop=true;nb.type="bandpass";nb.frequency.value=f*pick([2,3,4,6]);nb.Q.value=10+R()*15;ng.gain.value=.5*(kind==="wnd"?1.5:1)*(.5+.5*V.cha)*(1-.6*sf);ns.connect(nb);nb.connect(ng);ng.connect(lp);ns.start(t,R()*3);ns.stop(end+.2);
  hp.connect(lp);lp.connect(g);g.connect(kind==="brs"?N.brs:kind==="wnd"?N.wnd:N.str);
- const pk=.13*(1+.3*dk)*(.7+.5*R());g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(pk,t+att);g.gain.setValueAtTime(pk,t+dur);g.gain.linearRampToValueAtTime(0,end)}
+ const pk=.13*(1+.3*dk)*(1-.15*sf)*(.7+.5*R()),NC=48,ca=new Float32Array(NC),cr=new Float32Array(NC);for(let i=0;i<NC;i++){const x=i/(NC-1),sm=x*x*(3-2*x);ca[i]=pk*sm;cr[i]=pk*(1-sm)}
+ g.gain.setValueCurveAtTime(ca,t,att);g.gain.setValueCurveAtTime(cr,tH,rel)}
 // glass bell: FM with an inharmonic ratio and a quickly fading modulation index (bright strike, soft ring)
-function glassBell(t,f){const q=n=>ac["create"+n](),dk=V.dark,d=3+R()*5,ratio=R()<dk?pick([1.4142,2.76,3.5,5.19]):pick([2,3,4,1.5]),idx=(1.5+3*R())*(1+dk);
- [[1,1],[2.7,.25]].forEach(([r,a])=>{const c=q("Oscillator"),m=q("Oscillator"),mg=q("Gain"),g=q("Gain");c.frequency.value=f*r;m.frequency.value=f*r*ratio;m.connect(mg);mg.connect(c.frequency);
-  mg.gain.setValueAtTime(idx*f*r,t);mg.gain.exponentialRampToValueAtTime(idx*f*r*.04,t+d*.6);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.11*a,t+.006);g.gain.exponentialRampToValueAtTime(.0002,t+d);
+function glassBell(t,f){const q=n=>ac["create"+n](),dk=V.dark,d=3+R()*5,ratio=R()<dk?pick([1.4142,2.76,3.5,5.19]):pick([2,3,4,1.5]),idx=(1.5+3*R())*(1+dk)*(1-.4*SF());
+ [[1,1],[2.7,.25*(1-.6*SF())]].forEach(([r,a])=>{const c=q("Oscillator"),m=q("Oscillator"),mg=q("Gain"),g=q("Gain");c.frequency.value=f*r;m.frequency.value=f*r*ratio;m.connect(mg);mg.connect(c.frequency);
+  mg.gain.setValueAtTime(idx*f*r,t);mg.gain.exponentialRampToValueAtTime(idx*f*r*.04,t+d*.6);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.11*a,t+.006+.05*SF());g.gain.exponentialRampToValueAtTime(.0002,t+d);
   c.connect(g);g.connect(N.plk);c.start(t);m.start(t);c.stop(t+d+.1);m.stop(t+d+.1)})}
 // breathy pitched noise instead of pure harmonics
 function airWhistle(t,f){const q=n=>ac["create"+n](),ns=q("BufferSource"),b1=q("BiquadFilter"),b2=q("BiquadFilter"),g=q("Gain"),d=5+R()*4,a=1.5+R()*1.5;ns.buffer=NB;ns.loop=true;
- b1.type=b2.type="bandpass";b1.frequency.value=f;b2.frequency.value=f*1.5;b1.Q.value=b2.Q.value=25+R()*20;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.9,t+a);g.gain.exponentialRampToValueAtTime(.0002,t+d);
+ b1.type=b2.type="bandpass";b1.frequency.value=f;b2.frequency.value=f*1.5;b1.Q.value=b2.Q.value=25+R()*20;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.9*(1-.5*SF()),t+a);g.gain.exponentialRampToValueAtTime(.0002,t+d);
  ns.connect(b1);ns.connect(b2);b1.connect(g);b2.connect(g);g.connect(N.str);ns.start(t,R()*3);ns.stop(t+d+.1)}
 // worklets: granular memory (records the page's own sound, replays grains) and a +1 octave pitch shifter for the shimmer
 const WK=`
@@ -216,9 +222,9 @@ class Mem extends AudioWorkletProcessor{
  spawn(){const p=this.p,sr=sampleRate,L=this.L;if(this.ls>0||this.lv>.01){this.nx+=sr*.2;return}if(this.g.length>=24)return;
   if(this.bu>0){this.bu--;this.add(this.bs,this.br,this.bl,p.mem*.5);this.nx+=this.bl*.8;return}
   const RL=[1,2,.5,1.5,1,.75,1.3333,1],RD=[1,.5,-1,.7071,1.0595,.25,-.5,1.4142,-.7937,1];
-  const r=Math.random()<p.dark?RD[Math.random()*RD.length|0]:RL[Math.random()*RL.length|0];
+  let r=Math.random()<p.dark?RD[Math.random()*RD.length|0]:RL[Math.random()*RL.length|0];if((p.soft||0)>.4&&Math.abs(r)>1.5)r=r>0?1:-1;
   if(this.fz<=0&&Math.random()<p.cha*.04){this.fz=sr*(3+Math.random()*4);this.fl=(.3+.7*Math.random())*L}
-  const len=sr*(.06+(1-p.bri)*.5+Math.random()*.25);let lag=this.fz>0?this.fl+(Math.random()-.5)*.06*sr:(.1+.9*Math.random())*L;
+  const len=sr*(.06+(1-p.bri)*.5+Math.random()*.25)*(1+.6*(p.soft||0));let lag=this.fz>0?this.fl+(Math.random()-.5)*.06*sr:(.1+.9*Math.random())*L;
   const st=(((this.w-lag)%L)+L)%L;
   if(Math.random()<p.cha*.35){this.bu=1+(Math.random()*5|0);this.bl=sr*(.05+Math.random()*.1);this.bs=st;this.br=r;this.add(st,r,this.bl,p.mem*.5);this.nx+=this.bl*.8;return}
   this.add(st,r,len,p.mem*.5);this.nx+=(.5-.42*p.den)*(.5+Math.random())*sr}
@@ -245,8 +251,8 @@ async function wkInit(){try{try{await ac.audioWorklet.addModule(URL.createObject
   N.memN=new AudioWorkletNode(ac,"mem",{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[2]});N.pres.connect(N.memN);N.memN.connect(N.lsg);
   N.shN=new AudioWorkletNode(ac,"shim",{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[2]});N.rout.connect(N.shN);N.shN.connect(N.shG);
   wkPush();ev("memory + shimmer ready")}catch(e){$("wiz").textContent="worklet: "+String(e&&e.message||e).slice(0,90)}}
-function wkPush(){if(N.memN)try{N.memN.port.postMessage({mem:V.smr,den:V.den,bri:V.bri,dark:V.dark,cha:V.cha})}catch(e){}
- if(N.lsg)N.lsg.gain.setTargetAtTime(N.memN&&modMode?.9:0,ac.currentTime,.4);if(N.shG)N.shG.gain.setTargetAtTime(N.shN&&modMode?.1+.3*V.rvm*(1-.4*V.dark):0,ac.currentTime,.4)}
+function wkPush(){if(N.memN)try{N.memN.port.postMessage({mem:V.smr,den:V.den,bri:V.bri,dark:V.dark,cha:V.cha,soft:SF()})}catch(e){}
+ if(N.lsg)N.lsg.gain.setTargetAtTime(N.memN&&modMode?.9:0,ac.currentTime,.4);if(N.shG)N.shG.gain.setTargetAtTime(N.shN&&modMode?(.1+.3*V.rvm*(1-.4*V.dark))*(1-.5*SF()):0,ac.currentTime,.4)}
 function modUI(){const b=$("bv");b.textContent="VOICES: "+(modMode?"MODERN":"PLAIN");b.classList.toggle("on",modMode)}
 $("bv").onclick=()=>{modMode=!modMode;try{localStorage.setItem("eng_mod",modMode?"1":"0")}catch(e){}modUI();wkPush();ev(modMode?"voices: modern":"voices: plain")};modUI();
 
@@ -255,6 +261,10 @@ let frozen=false,zHold=0,zLong=false;
 function setFreeze(on){if(on===frozen)return;frozen=on;const b=$("bz");b.textContent=on?"FROZEN":"FREEZE";b.classList.toggle("on",on);if(N.memN)try{N.memN.port.postMessage({freeze:on})}catch(e){}ev(on?"freeze loop · last 6s":"freeze released")}
 {const b=$("bz");b.addEventListener("pointerdown",()=>{zLong=false;zHold=setTimeout(()=>{zLong=true;wiz=-1;learnId="frz";mark();$("wiz").textContent="move a knob for FREEZE (above half = frozen)"},900)});
  const up=()=>{clearTimeout(zHold)};b.addEventListener("pointerup",up);b.addEventListener("pointerleave",up);b.addEventListener("click",()=>{if(zLong){zLong=false;return}setFreeze(!frozen)})}
+
+// ---------- SOFT: OFF / MID / HIGH. Rounds the sound: darker wavetables, lower resonance, slower S-curve swells, high-shelf cut and a steeper low-pass at the output, softer bells and grains, a little tape rounding, more warmth. ----------
+function softUI(){const b=$("bso");b.textContent="SOFT: "+["OFF","MID","HIGH"][soft];b.classList.toggle("on",soft>0)}
+$("bso").onclick=()=>{soft=(soft+1)%3;try{localStorage.setItem("eng_soft",String(soft))}catch(e){}softUI();ctl();wkPush();ev("soft: "+["off","mid","high"][soft])};softUI();
 
 // ---------- colour theme (logo stays oatmeal) ----------
 const TH={lime:["#3dff6c","61,255,108"],plum:["#b86bff","184,107,255"],banana:["#ffe135","255,225,53"],cherry:["#ff3b50","255,59,80"]};
