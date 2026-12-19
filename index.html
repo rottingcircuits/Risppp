@@ -67,10 +67,10 @@ const TAU=Math.PI*2;let ac,an,run=false,N={},root=0,forceP=null,auto={drift:true
 // ---------- the sixteen controls (values 0..1) ----------
 const C=[
  {id:"dark",n:"BLISS/DISCORD",m:"gentle to sinister",d:.35,f:v=>v<.03?"BLISS":v>.97?"DISCORD":Math.round(v*100)+"% DARK"},
- {id:"tang",n:"BURIED/CLEAR",m:"filter and static",d:.35},{id:"den",n:"PLAYERS",m:"how many voices",d:.45},{id:"bri",n:"BRIGHTNESS",m:"bow and register",d:.45},
- {id:"mot",n:"MOTION",m:"speed of change",d:.35},{id:"cha",n:"STATIC",m:"crackle, dropouts",d:.35},{id:"rvm",n:"REVERB",m:"amount",d:.6},{id:"rvt",n:"TAIL",m:"room size",d:.55},
+ {id:"tang",n:"BURIED/CLEAR",m:"how veiled",d:.35},{id:"den",n:"PLAYERS",m:"how many voices",d:.45},{id:"bri",n:"BRIGHTNESS",m:"bow and register",d:.45},
+ {id:"mot",n:"MOTION",m:"speed of change",d:.35},{id:"cha",n:"STATIC",m:"volume",d:.35},{id:"rvm",n:"REVERB",m:"amount",d:.6},{id:"rvt",n:"TAIL",m:"room size",d:.55},
  {id:"dlm",n:"DELAY",m:"amount",d:.25},{id:"dlt",n:"TIME",m:"delay, bends",d:.45},{id:"dlf",n:"REPEATS",m:"delay feedback",d:.45},{id:"smr",n:"SMEAR",m:"smear + memory",d:.35},
- {id:"flt",n:"FILTER",m:"low-pass",d:.85},{id:"low",n:"LOW",m:"bass shelf",d:.5},{id:"drv",n:"GRIT",m:"soft drive",d:.12},{id:"vol",n:"LEVEL",m:"output",d:.7}];
+ {id:"flt",n:"FILTER",m:"low-pass",d:.85},{id:"low",n:"LOW",m:"bass shelf",d:.5},{id:"drv",n:"STATIC LINK",m:"alongside to warble",d:.4},{id:"vol",n:"LEVEL",m:"output",d:.7}];
 const V={};let saved={};try{saved=JSON.parse(localStorage.getItem("eng_v")||"{}")}catch(e){}
 C.forEach(c=>V[c.id]=typeof saved[c.id]==="number"?saved[c.id]:c.d);
 let saveT=0;const persist=()=>{clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem("eng_v",JSON.stringify(V))}catch(e){}},400)};
@@ -97,9 +97,9 @@ let NB;
 function build(){const q=(t,p)=>{const n=ac["create"+t]();if(p)Object.assign(n,p);return n},sr=ac.sampleRate;
  NB=ac.createBuffer(1,sr*4,sr);{const d=NB.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=R()*2-1}
  N.str=q("Gain");N.wnd=q("Gain");N.brs=q("Gain");N.plk=q("Gain");N.orch=q("Gain");N.duck=q("Gain");N.bury=q("BiquadFilter",{type:"lowpass"});N.bury.Q.value=.7;N.bury.frequency.value=900;N.stat=q("Gain");N.pres=q("Gain");
- [N.str,N.wnd,N.brs,N.plk].forEach(g=>g.connect(N.orch));N.orch.connect(N.duck);N.duck.connect(N.bury);N.bury.connect(N.pres);
+ [N.str,N.wnd,N.brs,N.plk].forEach(g=>g.connect(N.orch));N.vib=ac.createDelay(.05);N.vib.delayTime.value=.012;{const vb=ac.createBuffer(1,sr*40,sr),vd=vb.getChannelData(0);for(let i=0;i<vd.length;i++)vd[i]=R()*2-1;const vn=q("BufferSource");vn.buffer=vb;vn.loop=true;const vl=q("BiquadFilter",{type:"lowpass"});vl.frequency.value=6;vl.Q.value=.7;const v1=q("Gain");v1.gain.value=40;N.vm=q("Gain");N.vm.gain.value=0;vn.connect(vl);vl.connect(v1);v1.connect(N.vm);N.vm.connect(N.vib.delayTime);vn.start()}N.orch.connect(N.vib);N.vib.connect(N.duck);N.duck.connect(N.bury);N.bury.connect(N.pres);
  // hiss, un-buried
- const hs=q("BufferSource");hs.buffer=NB;hs.loop=true;hs.start();const hh=q("BiquadFilter",{type:"highpass"});hh.frequency.value=3500;N.hissG=q("Gain");hs.connect(hh);hh.connect(N.hissG);N.hissG.connect(N.stat);N.stat.connect(N.pres);
+ const hs=q("BufferSource");hs.buffer=NB;hs.loop=true;hs.start();const hh=q("BiquadFilter",{type:"highpass"});hh.frequency.value=3500;N.hissG=q("Gain");hs.connect(hh);hh.connect(N.hissG);N.hissG.connect(N.stat);N.statBus=q("Gain");N.statBus.gain.value=0;N.stat.connect(N.statBus);
 
  buildWT();N.lsg=q("Gain");N.lsg.gain.value=0;N.shG=q("Gain");N.shG.gain.value=0;N.shD=ac.createDelay(1);N.shD.delayTime.value=.12;fx(q);N.lsg.connect(N.hp);N.shG.connect(N.shD);N.shD.connect(N.rs);ctl()}
 function fx(q){N.inp=N.pres;
@@ -107,7 +107,7 @@ function fx(q){N.inp=N.pres;
  N.lfo=q("Oscillator");N.lg=q("Gain");N.lfo.frequency.value=.05;N.lfo.connect(N.lg);N.lg.connect(N.lp.detune);N.lfo.start();
  N.hp=q("BiquadFilter",{type:"highpass"});N.hp.frequency.value=100;N.hp.Q.value=.6;N.inp.connect(N.hp);N.hp.connect(N.sh);N.warm=q("BiquadFilter",{type:"peaking"});N.warm.frequency.value=250;N.warm.Q.value=.7;N.hs=q("BiquadFilter",{type:"highshelf"});N.hs.frequency.value=3500;N.lp2=q("BiquadFilter",{type:"lowpass"});N.lp2.Q.value=.5;N.lp2.frequency.value=20000;N.sh.connect(N.warm);N.warm.connect(N.hs);N.hs.connect(N.lp);
  N.cl=q("Gain");N.ws=q("WaveShaper");const cv=new Float32Array(2048);for(let i=0;i<2048;i++){const x=i/1023.5-1;cv[i]=Math.tanh(x*4)/Math.tanh(4)}N.ws.curve=cv;N.gr=q("Gain");N.mix=q("Gain");
- N.lp.connect(N.lp2);N.lp2.connect(N.cl);N.lp2.connect(N.ws);N.ws.connect(N.gr);N.cl.connect(N.mix);N.gr.connect(N.mix);
+ N.lp.connect(N.lp2);N.lp2.connect(N.cl);N.lp2.connect(N.ws);N.ws.connect(N.gr);N.cl.connect(N.mix);N.gr.connect(N.mix);N.statBus.connect(N.mix);
  N.dL=ac.createDelay(4);N.dR=ac.createDelay(4);N.dL.delayTime.value=N.dR.delayTime.value=.3;N.fL=q("Gain");N.fR=q("Gain");N.lpL=q("BiquadFilter",{type:"lowpass"});N.lpR=q("BiquadFilter",{type:"lowpass"});N.lpL.frequency.value=N.lpR.frequency.value=2600;
  N.mg=q("ChannelMerger");N.dw=q("Gain");N.mix.connect(N.dL);N.mix.connect(N.dR);
  N.hpL=q("BiquadFilter",{type:"highpass"});N.hpR=q("BiquadFilter",{type:"highpass"});N.hpL.frequency.value=N.hpR.frequency.value=160;N.sat=new Float32Array(1024);for(let i=0;i<1024;i++){const x=i/511.5-1;N.sat[i]=Math.tanh(x*1.5)/Math.tanh(1.5)}N.wsL=q("WaveShaper");N.wsR=q("WaveShaper");N.wsL.curve=N.wsR.curve=N.sat;
@@ -132,10 +132,10 @@ function ctl(){if(!ac||!N.inp)return;const t=ac.currentTime,s=V.smr,T=(p,v,tc=.0
  const o=cl(eff.tang*.6+eff.pres*.25+V.bri*.15);T(N.bury.frequency,200*Math.pow(20,o)*(1-.25*V.dark)*(1-.2*SF()),3);
  T(N.wnd.gain,.35+.6*V.den);T(N.brs.gain,.2+.7*V.dark);T(N.str.gain,1);T(N.plk.gain,.8);
  
- T(N.hissG.gain,(.008+.07*V.cha)*(1.3-.7*eff.tang),.5);T(N.stat.gain,1);
+ T(N.hissG.gain,.02+.06*V.cha,.5);T(N.stat.gain,1);T(N.statBus.gain,Math.pow(V.cha,1.2)*2.2,.1);T(N.vm.gain,V.drv*.0014*Math.min(1,.4+1.2*V.cha),.2);
  // output section (as in the controller)
  T(N.sh.gain,V.low<.5?(V.low-.5)*24:(V.low-.5)*12);{const fq=Math.max(120,150*Math.pow(80,V.flt)*(1-.5*s))*(1-.3*SF());T(N.lp.frequency,fq);T(N.lp2.frequency,soft>0?fq*1.1:20000);T(N.hs.gain,-7*SF());T(N.warm.gain,1.5+3.5*SF()+(V.low-.5)*3)}T(N.lg.gain,s*250);
- T(N.cl.gain,1-V.drv*.8-.12*SF());T(N.gr.gain,V.drv*.8+.12*SF());
+ T(N.cl.gain,.9-.12*SF());T(N.gr.gain,.1+.12*SF());
  const dt=.08+V.dlt*V.dlt*1.6;T(N.dL.delayTime,dt,.25);T(N.dR.delayTime,dt*1.37,.25);const fb=Math.min(.8,.12+V.dlf*.62+.15*s);T(N.fL.gain,fb);T(N.fR.gain,fb);T(N.dw.gain,V.dlm*1.1+s*.25);
  T(N.rs.gain,V.rvm*1.3+s*.5);T(N.sS.gain,Math.cos(V.rvt*Math.PI/2));T(N.sL.gain,Math.sin(V.rvt*Math.PI/2));T(N.rout.gain,1);T(N.out.gain,V.vol*V.vol*.9);wkPush()}
 function status(){$("mt").style.width=(eff.tang*100)+"%";$("mtx").textContent="clear "+Math.round(eff.tang*100)+"%";$("mdr").textContent=(eff.drift>=0?"+":"")+Math.round(eff.drift*100)+" drift";
@@ -166,8 +166,9 @@ function pluck(t,f){if(modMode){glassBell(t,f);return}const q=n=>ac["create"+n](
 function plkPitch(){const dk=V.dark,st=R()<dk?pick([0,1,2,6,11,13,.5,-1]):pick([0,7,12,4,9,16,14]);return rootHz()*Math.pow(2,(pick([1,2,2,3])*12+12+st)/12)}
 function harm(t,f){if(modMode){airWhistle(t,f);return}const q=n=>ac["create"+n](),o=q("Oscillator"),o2=q("Oscillator"),g=q("Gain"),d=5+R()*5;o.type=o2.type="sine";o.frequency.value=f;o2.frequency.value=f*2.003;
  const g2=q("Gain");g2.gain.value=.3;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.05,t+.8);g.gain.exponentialRampToValueAtTime(.0002,t+d);o.connect(g);o2.connect(g2);g2.connect(g);g.connect(N.str);o.start(t);o2.start(t);o.stop(t+d+.1);o2.stop(t+d+.1)}
-function click(t){const q=n=>ac["create"+n](),c=q("BufferSource"),hp=q("BiquadFilter"),g=q("Gain");c.buffer=NB;hp.type="highpass";hp.frequency.value=1500+R()*5500;g.gain.value=(.01+.12*R()*R())*(.3+V.cha);c.connect(hp);hp.connect(g);g.connect(N.stat);c.start(t,R()*3,.004+R()*.016)}
-function burst(t){const q=n=>ac["create"+n](),c=q("BufferSource"),bp=q("BiquadFilter"),g=q("Gain"),d=.1+R()*.5;c.buffer=NB;bp.type="bandpass";bp.frequency.value=800+R()*5200;bp.Q.value=.8+R()*2.5;
+function kick(t){const L=V.drv;if(L<.05)return;N.vib.delayTime.setTargetAtTime(.012+(R()*2-1)*.004*L,t,.004);N.vib.delayTime.setTargetAtTime(.012,t+.03+R()*.05,.06)}
+function click(t){if(V.cha<.02)return;kick(t);const q=n=>ac["create"+n](),c=q("BufferSource"),hp=q("BiquadFilter"),g=q("Gain");c.buffer=NB;hp.type="highpass";hp.frequency.value=1500+R()*5500;g.gain.value=(.01+.12*R()*R())*(.3+V.cha);c.connect(hp);hp.connect(g);g.connect(N.stat);c.start(t,R()*3,.004+R()*.016)}
+function burst(t){if(V.cha<.02)return;kick(t);const q=n=>ac["create"+n](),c=q("BufferSource"),bp=q("BiquadFilter"),g=q("Gain"),d=.1+R()*.5;c.buffer=NB;bp.type="bandpass";bp.frequency.value=800+R()*5200;bp.Q.value=.8+R()*2.5;
  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime((.03+.08*R())*(.4+V.cha),t+.01);g.gain.linearRampToValueAtTime(0,t+d);c.connect(bp);bp.connect(g);g.connect(N.stat);c.start(t,R()*3,d+.05)}
 function plan(upto){const now=ac.currentTime||0,at=x=>Math.max(x,now);
  while(cur.ch<upto){cur.ch+=exp((.05+.22*V.den)*(.5+.5*V.mot));chordEvent(at(cur.ch))}
@@ -175,7 +176,7 @@ function plan(upto){const now=ac.currentTime||0,at=x=>Math.max(x,now);
  while(cur.hm<upto){cur.hm+=exp(.01+.05*(1-V.dark));harm(at(cur.hm),plkPitch()*2)}
  while(cur.cr<upto){cur.cr+=exp(.3+9*V.cha);click(at(cur.cr))}
  while(cur.bu<upto){cur.bu+=exp(.01+.12*V.cha);burst(at(cur.bu))}
- while(cur.dr<upto){cur.dr+=exp(.004+.05*V.cha);if(V.cha>.25){const t=at(cur.dr);N.duck.gain.setTargetAtTime(.12,t,.01);N.duck.gain.setTargetAtTime(1,t+.08+R()*.4,.05);ev("dropout")}}}
+ while(cur.dr<upto){cur.dr+=exp(.004+.05*V.cha);if(V.cha>.1&&V.drv>.05){const t=at(cur.dr);N.duck.gain.setTargetAtTime(1-.88*V.drv,t,.01);N.duck.gain.setTargetAtTime(1,t+.08+R()*.4,.05);ev("dropout")}}}
 
 // ---------- MODERN voices: steady pitch (no vibrato, no glides), evolving wavetable pads with filtered-noise air, FM glass bells, a granular memory of the page's own sound, and a shimmer reverb ----------
 let soft=1;try{const v=localStorage.getItem("eng_soft");if(v!==null)soft=Math.max(0,Math.min(2,+v||0))}catch(e){}
